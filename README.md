@@ -63,14 +63,7 @@ The following guide covers the installation process of the ‘ONLYOFFICE Apps’
 
 ## Deploy prerequisites
 
-Note: It may be required to apply `SecurityContextConstraints` policy when installing into OpenShift cluster, which adds permission to run containers from a user whose `ID = 1000` and `ID = 1001`.
-
-To do this, run the following commands:
-
-```
-$ oc apply -f https://raw.githubusercontent.com/ONLYOFFICE/Kubernetes-DocSpace/main/sources/scc/helm-components.yaml
-$ oc adm policy add-scc-to-user scc-helm-components -z mysql -z rabbitmq -z redis-master
-```
+Note: The dependencies (MySQL, RabbitMQ, Valkey) are deployed as described in [DEPENDENCIES.md](./docs/DEPENDENCIES.md), and the ONLYOFFICE Apps parameters for them are collected into `dependencies.yaml`. When installing into an OpenShift cluster, see [Dependencies on OpenShift](./docs/OPENSHIFT.md#dependencies-on-openshift).
 
 ### 1. Add Helm repositories
 
@@ -188,7 +181,7 @@ $ helm install [RELEASE_NAME] onlyoffice/apps --set podSecurityContext.enabled=t
 If you have a valid ONLYOFFICE Apps license, set the `global.installationType` parameter to `ENTERPRISE` and install ONLYOFFICE Apps
 
 ```bash
-$ helm install [RELEASE_NAME] -f values.yaml onlyoffice/apps --set global.installationType=ENTERPRISE
+$ helm install [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/apps --set global.installationType=ENTERPRISE
 ```
 
 At the wizard page during the first login please add your license using the corresponding field.
@@ -200,8 +193,10 @@ Note: In the `connections.appKnownNetworks` parameter, specify the address range
 To install ONLYOFFICE Apps to your cluster, run the following command:
 
 ```bash
-$ helm install [RELEASE_NAME] -f values.yaml onlyoffice/apps
+$ helm install [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/apps
 ```
+
+`dependencies.yaml` holds the connection parameters for MySQL, RabbitMQ and Valkey from [DEPENDENCIES.md](./docs/DEPENDENCIES.md).
 
 The command deploys ONLYOFFICE Apps on the Kubernetes cluster in the default configuration. The [Parameters] section lists the parameters that can be configured during installation.
 

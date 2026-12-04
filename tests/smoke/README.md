@@ -11,6 +11,7 @@ The `Smoke install` workflow (`.github/workflows/smoke.yaml`) installs the chart
 | `docs/` | Document Server: document creation, conversion, editor config | Docs in the install |
 | `cluster/` | Pod health and data persistence after a restart of the services | `kubectl` access to the cluster |
 | `values/` | Helm values of an install, one file per configuration (`minimal.yaml`) | |
+| `deps/` | MySQL, RabbitMQ and Valkey of [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) scaled down for one node; the workflow takes the connection parameters from that doc | |
 | `conftest.py` | Fixtures: `portal` (anonymous, per test), `settings`, `wizard_completed`, `admin` (owner session), `pods` | |
 | `support/` | Helpers: `config` (environment), `endpoints` (API paths), `constants` (titles, codes, JSON keys), `client` (`Portal`), `auth`, `files`, `oauth`, `cluster`, `readiness` | |
 

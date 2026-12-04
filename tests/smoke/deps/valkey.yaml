@@ -1,0 +1,37 @@
+# Valkey of docs/DEPENDENCIES.md for the single node of the kind cluster:
+# no node selector and tolerations, small requests and volume, the default storage class, no metrics exporter.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: docs-valkey-cluster
+type: Opaque
+stringData:
+  valkey-password: "password"
+
+---
+apiVersion: valkey.io/v1alpha1
+kind: ValkeyCluster
+metadata:
+  name: valkey
+spec:
+  shards: 1
+  replicas: 0
+  config:
+    appendonly: "yes"
+  persistence:
+    size: 1Gi
+  users:
+    - name: default
+      passwordSecret:
+        name: docs-valkey-cluster
+        keys: [valkey-password]
+      permissions: "+@all ~* &*"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  exporter:
+    enabled: false

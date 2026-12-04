@@ -1,0 +1,177 @@
+# MySQL of docs/DEPENDENCIES.md for the single node of the kind cluster:
+# no node selector and tolerations, small requests and volume, the default storage class.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-root
+type: Opaque
+stringData:
+  rootUser: root
+  rootHost: '%'
+  rootPassword: password
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql
+type: Opaque
+stringData:
+  mysql-password: password
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+data:
+  docspace.cnf: '[mysqld]
+
+    sql_mode=NO_ENGINE_SUBSTITUTION
+
+    max_connections=1000
+
+    max_allowed_packet=1048576000
+
+    group_concat_max_len=2048
+
+    character_set_server=utf8mb3
+
+    collation_server=utf8mb3_general_ci
+
+    skip_name_resolve=ON
+
+    explicit_defaults_for_timestamp=ON
+
+    '
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  selector:
+    app: mysql
+  ports:
+  - name: mysql
+    port: 3306
+    targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+      - name: mysql
+        image: mysql:8.4.8
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root
+              key: rootPassword
+        - name: MYSQL_ROOT_HOST
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root
+              key: rootHost
+        ports:
+        - name: mysql
+          containerPort: 3306
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - mysqladmin ping -uroot -p"$MYSQL_ROOT_PASSWORD"
+          periodSeconds: 10
+          timeoutSeconds: 10
+        livenessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - mysqladmin ping -uroot -p"$MYSQL_ROOT_PASSWORD"
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 10
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/mysql
+        - name: config
+          mountPath: /etc/mysql/conf.d
+      volumes:
+      - name: config
+        configMap:
+          name: mysql-config
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 2Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mysql-db-provisioning
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: provisioning
+        image: onlyoffice/docs-utils:9.4.1-1
+        env:
+        - name: DB_HOST
+          value: mysql
+        - name: DB_PORT
+          value: '3306'
+        - name: DB_NAME
+          value: docspace
+        - name: DB_USER
+          value: onlyoffice_user
+        - name: ADMIN_USER
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root
+              key: rootUser
+        - name: ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root
+              key: rootPassword
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mysql
+              key: mysql-password
+        command:
+        - /bin/sh
+        - -c
+        args:
+        - "set -e\nuntil mysql -h\"$DB_HOST\" -P\"$DB_PORT\" -u\"$ADMIN_USER\" -p\"$ADMIN_PASSWORD\" -e \"SELECT 1\" >/dev/null 2>&1; do\n  echo \"waiting for MySQL at $DB_HOST:$DB_PORT\"\n  sleep 5\ndone\n\
+          mysql -h\"$DB_HOST\" -P\"$DB_PORT\" -u\"$ADMIN_USER\" -p\"$ADMIN_PASSWORD\" <<EOSQL\nCREATE DATABASE IF NOT EXISTS \\`$DB_NAME\\` CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci;\nCREATE USER\
+          \ IF NOT EXISTS '$DB_USER'@'%' IDENTIFIED BY '$DB_PASSWORD';\nALTER USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASSWORD';\nGRANT ALL PRIVILEGES ON \\`$DB_NAME\\`.* TO '$DB_USER'@'%';\nFLUSH PRIVILEGES;\n\
+          EOSQL\necho \"database $DB_NAME and user $DB_USER are ready\"\n"

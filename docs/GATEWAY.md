@@ -1,6 +1,6 @@
 # Exposing ONLYOFFICE Apps via Gateway API
 
-As an alternative to the classic [Ingress](../README.md#12-expose-onlyoffice-docspace-via-ingress), ONLYOFFICE Apps can be exposed via the [Gateway API](https://gateway-api.sigs.k8s.io/) by setting the `gateway.enabled` parameter to `true`. All Gateway API settings live under the `gateway.*` block.
+As an alternative to the classic [Ingress](../README.md#12-expose-onlyoffice-apps-via-ingress), ONLYOFFICE Apps can be exposed via the [Gateway API](https://gateway-api.sigs.k8s.io/) by setting the `gateway.enabled` parameter to `true`. All Gateway API settings live under the `gateway.*` block.
 
 ## Prerequisites
 

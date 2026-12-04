@@ -6,6 +6,11 @@
 
 * Added TLS for the OpenShift Route (`openshift.route.tls.enabled`, disabled by default) with a certificate from an existing Secret, for example one issued by cert-manager. See [OpenShift](docs/OPENSHIFT.md#configure-tls-for-the-route)
 
+### Changes
+
+* The dependencies are no longer deployed from the bitnami Helm charts. [DEPENDENCIES.md](docs/DEPENDENCIES.md) now deploys MySQL 8.4 as a StatefulSet from the official image, RabbitMQ with the RabbitMQ Cluster Operator and Valkey with the Valkey Operator, and lists the ONLYOFFICE Apps parameters for them in one `dependencies.yaml` file. The chart defaults for the connections are unchanged, so existing installations are not affected
+* Removed `sources/mysql_values.yaml` and the `scc-helm-components` SCC (`sources/scc/helm-components.yaml`): the new dependencies run under the default `restricted-v2` SCC on OpenShift. See [Dependencies on OpenShift](docs/OPENSHIFT.md#dependencies-on-openshift)
+
 ## 4.0.0
 
 ### New Features

@@ -1,26 +1,16 @@
 # Deploying Dependencies
 
-It is assumed that all dependencies will be deployed in a clustered HA mode and that 3 worker nodes with 4 CPU and 8 GiB RAM each will be allocated for them, with the taint `For=dep:NoSchedule` and the label `For=dep` added. If you change these, update the corresponding fields in the manifests below.
+It is assumed that RabbitMQ will be deployed in a clustered HA mode, MySQL and Valkey as single instances, and that 3 worker nodes with 4 CPU and 8 GiB RAM each will be allocated for them, with the taint `For=dep:NoSchedule` and the label `For=dep` added. If you change these, update the corresponding fields in the manifests below.
 
 Change the number/resources of the worker nodes and the parameter values if necessary.
 
+Each section ends with the ONLYOFFICE Apps parameters for that dependency, and [Parameters for ONLYOFFICE Apps](#parameters-for-onlyoffice-apps) collects all of them into one `dependencies.yaml` file to pass to `helm install` with `-f dependencies.yaml`. The parameters are required: the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) do not match the dependencies deployed here.
+
+The manifests are applied to the current namespace, and `connections.redisHost` below points to the `default` namespace. If you deploy into another namespace, change it accordingly. For OpenShift, see [Dependencies on OpenShift](./OPENSHIFT.md#dependencies-on-openshift).
+
 ## Deploy MySQL Database
 
-[MySQL Operator for Kubernetes](https://dev.mysql.com/doc/mysql-operator/en/)
-
-Install the MySQL Operator:
-
-```bash
-helm repo add mysql-operator https://mysql.github.io/mysql-operator/
-helm repo update
-
-helm install mysql-operator --version 2.3.1 mysql-operator/mysql-operator \
-  --namespace mysql-operator \
-  --create-namespace \
-  --set envs.k8sClusterDomain=cluster.local
-```
-
-For more details, see [here](https://github.com/mysql/mysql-operator).
+MySQL is deployed as a single instance from the official [MySQL image](https://hub.docker.com/_/mysql).
 
 Create a `mysql.yaml` manifest with the following content:
 
@@ -43,6 +33,113 @@ metadata:
 type: Opaque
 stringData:
   mysql-password: "password"
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+data:
+  docspace.cnf: |
+    [mysqld]
+    sql_mode=NO_ENGINE_SUBSTITUTION
+    max_connections=1000
+    max_allowed_packet=1048576000
+    group_concat_max_len=2048
+    character_set_server=utf8mb3
+    collation_server=utf8mb3_general_ci
+    skip_name_resolve=ON
+    explicit_defaults_for_timestamp=ON
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  selector:
+    app: mysql
+  ports:
+  - name: mysql
+    port: 3306
+    targetPort: 3306
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      nodeSelector:
+        For: dep
+      tolerations:
+      - key: "For"
+        operator: "Equal"
+        value: "dep"
+        effect: "NoSchedule"
+      containers:
+      - name: mysql
+        image: mysql:8.4.8
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root
+              key: rootPassword
+        - name: MYSQL_ROOT_HOST
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root
+              key: rootHost
+        ports:
+        - name: mysql
+          containerPort: 3306
+        readinessProbe:
+          exec:
+            command: ["sh", "-c", "mysqladmin ping -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+          periodSeconds: 10
+          timeoutSeconds: 10
+        livenessProbe:
+          exec:
+            command: ["sh", "-c", "mysqladmin ping -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 10
+        resources:
+          requests:
+            cpu: 1000m
+            memory: 2Gi
+          limits:
+            cpu: 4000m
+            memory: 4Gi
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/mysql
+        - name: config
+          mountPath: /etc/mysql/conf.d
+      volumes:
+      - name: config
+        configMap:
+          name: mysql-config
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      storageClassName: PERSISTENT_STORAGE_CLASS
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 40Gi
 
 ---
 apiVersion: batch/v1
@@ -104,7 +201,10 @@ spec:
 > In the `mysql-root` and `mysql` secrets, specify your own passwords.
 
 > **Note:**\
-> Unlike the bitnami chart, the operator does not create the database and the user. This is done by the `mysql-db-provisioning` job, it waits until the cluster is available.
+> The image tag is set to `8.4.8`, the 8.4 LTS branch, which has been tested with DocSpace.
+
+> **Note:**\
+> The database and the user for DocSpace are created by the `mysql-db-provisioning` job. It waits until MySQL is available.
 
 Apply the created manifest:
 
@@ -112,78 +212,13 @@ Apply the created manifest:
 kubectl apply -f mysql.yaml
 ```
 
-Create a `mysql_values.yaml` file with the following content:
-
-```yaml
-serverVersion: 8.4.8
-
-serverInstances: 3
-routerInstances: 2
-
-credentials:
-  root:
-    secretName: mysql-root
-
-tls:
-  useSelfSigned: true
-
-datadirVolumeClaimTemplate:
-  storageClassName: PERSISTENT_STORAGE_CLASS
-  accessModes: ReadWriteOnce
-  resources:
-    requests:
-      storage: 40Gi
-
-serverConfig:
-  mycnf: |
-    [mysqld]
-    sql_mode=NO_ENGINE_SUBSTITUTION
-    max_connections=1000
-    max_allowed_packet=1048576000
-    group_concat_max_len=2048
-    character_set_server=utf8mb3
-    collation_server=utf8mb3_general_ci
-    skip_name_resolve=ON
-    explicit_defaults_for_timestamp=ON
-    loose_group_replication_transaction_size_limit=1073741824
-
-podSpec:
-  nodeSelector:
-    For: dep
-  tolerations:
-  - key: "For"
-    operator: "Equal"
-    value: "dep"
-    effect: "NoSchedule"
-  containers:
-  - name: mysql
-    resources:
-      requests:
-        cpu: 1000m
-        memory: 2Gi
-      limits:
-        cpu: 4000m
-        memory: 4Gi
-```
-
-> **Note:**\
-> `serverVersion` is set to `8.4.8`, the 8.4 LTS branch. Without it, the operator installs its own default version, which has not been tested with DocSpace.
-
-> **Note:**\
-> Group Replication requires a primary key on every table. Use a DocSpace version in which the `identity_client_*` tables have primary keys, otherwise the migrations fail.
-
-Install the InnoDB Cluster:
+Wait until the database and the user are created:
 
 ```bash
-helm install mysql --version 2.3.1 mysql-operator/mysql-innodbcluster -f mysql_values.yaml
+kubectl wait --for=condition=complete job/mysql-db-provisioning --timeout=10m
 ```
 
-This creates one primary and two secondaries in Group Replication, and MySQL Router available via the `mysql` service.
-
-> **Note:**\
-> If you set `serverInstances: 1`, only the primary will be created.
-
-To install DocSpace, specify the corresponding parameters:
+The parameters for ONLYOFFICE Apps:
 
 ```yaml
 docs:
@@ -212,7 +247,7 @@ connections:
 > **Note:**\
 > Cluster Operator 2.20+ requires cert-manager to be installed. If cert-manager is not present in the cluster and installing it is undesirable, use Cluster Operator ≤ 2.19.
 
-Install [cert-manager](https://cert-manager.io/docs/usage/gateway/). You can follow [this step](./GATEWAY.md#expose-onlyoffice-docspace-via-https-using-the-lets-encrypt-certificate) of the instructions.
+Install [cert-manager](https://cert-manager.io/docs/usage/gateway/). You can follow [this step](./GATEWAY.md#expose-onlyoffice-apps-via-https-using-the-lets-encrypt-certificate) of the instructions.
 
 Install the RabbitMQ Cluster Operator:
 
@@ -281,13 +316,30 @@ spec:
 > RabbitMQ with the `rabbitmq_prometheus` plugin activated, exposing Prometheus
 > metrics on port `15692` (`/metrics`).
 
+> **Note:**\
+> On OpenShift, the `restricted-v2` SCC rejects the `runAsUser: 999` and `fsGroup: 0` that the Cluster Operator sets on the RabbitMQ pods. Clear them by adding the following to the `spec` of the `RabbitmqCluster`, so that OpenShift assigns the UID from the project range:
+>
+> ```yaml
+>   override:
+>     statefulSet:
+>       spec:
+>         template:
+>           spec:
+>             securityContext: {}
+>             containers: []
+>             initContainers:
+>               - name: setup-container
+>                 securityContext: {}
+> ```
+
 Apply the created manifest:
 
 ```bash
 kubectl apply -f rabbitmq.yaml
+kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="AllReplicasReady")].status}'=True rabbitmqcluster/rabbitmq --timeout=10m
 ```
 
-To install DocSpace, specify the corresponding parameters:
+The parameters for ONLYOFFICE Apps:
 
 ```yaml
 docs:
@@ -347,6 +399,8 @@ metadata:
 spec:
   shards: 1
   replicas: 0
+  config:
+    appendonly: "yes"
   persistence:
     size: 10Gi
     storageClassName: PERSISTENT_STORAGE_CLASS
@@ -385,7 +439,10 @@ spec:
 > In the `docs-valkey-cluster` secret, specify your own password for the `valkey-password` key.
 
 > **Note:**\
-> DocSpace requires Valkey with a single node: `spec.shards: 1` and `spec.replicas: 0`.
+> ONLYOFFICE Apps supports Valkey with one shard only, keep `spec.shards: 1`. With several shards the `socket` service fails with `MOVED` errors and users cannot log in. A replica (`spec.replicas: 1`) can be added: ONLYOFFICE Apps works with it.
+
+> **Note:**\
+> `appendonly: "yes"` keeps the data when the Valkey pod restarts. Without it Valkey starts from its last RDB snapshot, and the OAuth scopes cached by ONLYOFFICE Apps are lost until the `identity-api` and `identity-authorization` pods are restarted.
 
 > **Note:**\
 > The metrics exporter is enabled by default. Each pod runs a `metrics-exporter`
@@ -396,9 +453,10 @@ Apply the created manifest:
 
 ```bash
 kubectl apply -f valkey.yaml
+kubectl wait --for=condition=Ready valkeycluster/valkey --timeout=10m
 ```
 
-To install DocSpace, specify the corresponding parameters:
+The parameters for ONLYOFFICE Apps:
 
 ```yaml
 docs:
@@ -422,4 +480,66 @@ connections:
   redisExistingSecret: docs-valkey-cluster
   redisSecretKeyName: valkey-password
   redisNoPass: false
+```
+
+## Parameters for ONLYOFFICE Apps
+
+Create a `dependencies.yaml` file with the parameters of all the dependencies above:
+
+```yaml
+connections:
+  mysqlHost: mysql
+  mysqlPort: "3306"
+  mysqlDatabase: docspace
+  mysqlUser: onlyoffice_user
+  mysqlExistingSecret: mysql
+  mysqlSecretKeyPassword: mysql-password
+  brokerHost: rabbitmq
+  brokerPort: "5672"
+  brokerVhost: "/"
+  brokerUser: onlyoffice
+  brokerProto: amqp
+  brokerExistingSecret: rabbitmq-default-user
+  brokerSecretKeyName: password
+  redisHost: valkey-valkey.default.svc.cluster.local
+  redisPort: "6379"
+  redisUser: default
+  ## Only DB 0 is used in the cluster version
+  redisDB: "0"
+  redisExistingSecret: docs-valkey-cluster
+  redisSecretKeyName: valkey-password
+  redisNoPass: false
+
+docs:
+  connections:
+    dbType: mysql
+    dbHost: mysql
+    dbUser: onlyoffice_user
+    dbPort: "3306"
+    dbName: docspace
+    dbExistingSecret: mysql
+    dbSecretKeyName: mysql-password
+    amqpType: rabbitmq
+    amqpHost: rabbitmq
+    amqpPort: "5672"
+    amqpVhost: "/"
+    amqpUser: onlyoffice
+    amqpProto: amqp
+    amqpExistingSecret: rabbitmq-default-user
+    amqpSecretKeyName: password
+    redisConnectorName: redis
+    redisUser: default
+    ## Only DB 0 is used in the cluster version
+    redisDBNum: "0"
+    redisClusterNodes:
+    - valkey-valkey:6379
+    redisExistingSecret: docs-valkey-cluster
+    redisSecretKeyName: valkey-password
+    redisNoPass: false
+```
+
+Pass it when installing ONLYOFFICE Apps:
+
+```bash
+helm install [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/apps
 ```

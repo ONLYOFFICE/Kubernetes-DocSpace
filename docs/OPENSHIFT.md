@@ -4,7 +4,7 @@
 > [!NOTE]
 > OpenShift enforces strict security policies on pods. ONLYOFFICE Apps requires a compatible SCC because its containers run with non-root UIDs — the application containers as UID 104 and the bundled ONLYOFFICE Docs subchart as UID 101, but some SCCs may conflict with these requirements. Therefore, we recommend assigning the [scc-docspace-components](../sources/scc/docspace-components.yaml) SCC to the relevant service accounts.
 
-The chart ships two SCCs in [`sources/scc`](../sources/scc): `scc-docspace-components` over UID `101`-`1001` for the release itself, and `scc-helm-components` over UID `1000`-`1001` for the external dependencies installed from the bitnami Helm charts. They are applied and granted separately, so use only the one you need.
+The chart ships the `scc-docspace-components` SCC over UID `101`-`1001` in [`sources/scc`](../sources/scc) for the release itself. The external dependencies deployed as described in [DEPENDENCIES.md](./DEPENDENCIES.md) do not need a custom SCC, see [Dependencies on OpenShift](#dependencies-on-openshift).
 
 > [!WARNING]
 > Install ONLYOFFICE Apps into a dedicated project. SCCs are not enforced in highly privileged projects such as `default`, `kube-system` and `kube-public`, so an installation there does not reflect how the pods run in a regular project.
@@ -23,15 +23,17 @@ oc apply -f https://raw.githubusercontent.com/ONLYOFFICE/Kubernetes-DocSpace/mai
 oc adm policy add-scc-to-user scc-docspace-components -z default -z wopi-sa
 ```
 
-The external dependencies (MySQL, RabbitMQ, Redis) installed from the bitnami Helm charts use a separate SCC. Grant it to the service accounts created by these charts (`mysql`, `rabbitmq` and `redis-master` for the release names used in the [README](../README.md#deploy-prerequisites)):
-
-```bash
-oc apply -f https://raw.githubusercontent.com/ONLYOFFICE/Kubernetes-DocSpace/main/sources/scc/helm-components.yaml
-oc adm policy add-scc-to-user scc-helm-components -z mysql -z rabbitmq -z redis-master
-```
-
 > [!IMPORTANT]
 > `add-scc-to-user -z` grants the SCC inside the current project, so run it after switching to the namespace you install into (`oc project <NAMESPACE>`).
+
+## Dependencies on OpenShift
+MySQL, RabbitMQ and Valkey deployed as described in [DEPENDENCIES.md](./DEPENDENCIES.md) run under the default `restricted-v2` SCC with the UID that OpenShift assigns from the project range, so no custom SCC is needed for them. The same applies to cert-manager and to the RabbitMQ and Valkey operators.
+
+Deploy the dependencies into the project you install ONLYOFFICE Apps into, and take into account:
+
+- RabbitMQ: the Cluster Operator sets `runAsUser: 999` and `fsGroup: 0` on the RabbitMQ pods, which `restricted-v2` rejects. Clear them in the `RabbitmqCluster` manifest, see the note in [Deploy RabbitMQ](./DEPENDENCIES.md#deploy-rabbitmq).
+- MySQL and Valkey run under the `default` service account of the project. If `scc-docspace-components` is granted to it, OpenShift may admit these pods under that SCC instead of `restricted-v2`. They run with any UID, so both SCCs work.
+- Services of the dependencies are in your project, so set their FQDN for the project: `connections.redisHost=valkey-valkey.<NAMESPACE>.svc.cluster.local`.
 
 ## Set the SCC annotation in the chart
 The `openshift.io/required-scc` annotation must be set on the pods, so use `podAnnotations`.
@@ -215,10 +217,10 @@ curl -IsS https://<HOSTNAME>
 ## Example install command
 
 > [!IMPORTANT]
-> Deployment of dependencies such as RabbitMQ, Redis, and Database is not included in the example below. Make sure to deploy them first or set the corresponding parameters to use external services.
+> Deployment of dependencies such as RabbitMQ, Valkey, and Database is not included in the example below. Deploy them first as described in [Dependencies on OpenShift](#dependencies-on-openshift), or set the corresponding parameters to use external services.
 
 > [!NOTE]
-> The Redis host must be set as the FQDN of the service. The default value points to the `default` namespace, so set `connections.redisHost` for the namespace you install into.
+> The example lists only the OpenShift-specific parameters. Add the connection parameters from [DEPENDENCIES.md](./DEPENDENCIES.md), for example with `-f dependencies.yaml`. The Valkey host must be set as the FQDN of the service for the namespace you install into.
 
 > [!NOTE]
 > The example creates the Route without TLS. To enable HTTPS, see [Configure TLS for the Route](#configure-tls-for-the-route).
@@ -231,9 +233,11 @@ oc new-project <NAMESPACE>
 oc apply -f https://raw.githubusercontent.com/ONLYOFFICE/Kubernetes-DocSpace/main/sources/scc/docspace-components.yaml
 oc adm policy add-scc-to-user scc-docspace-components -z default -z wopi-sa
 oc adm policy who-can use scc scc-docspace-components
+# deploy MySQL, RabbitMQ and Valkey into <NAMESPACE> as described in docs/DEPENDENCIES.md
 # then, install the chart with any user
 helm install apps onlyoffice/apps -n <NAMESPACE> \
-  --set connections.redisHost=redis-master.<NAMESPACE>.svc.cluster.local \
+  -f dependencies.yaml \
+  --set connections.redisHost=valkey-valkey.<NAMESPACE>.svc.cluster.local \
   --set openshift.route.enabled=true \
   --set openshift.route.host=<HOSTNAME> \
   --set podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
