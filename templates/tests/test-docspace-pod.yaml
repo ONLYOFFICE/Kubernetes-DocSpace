@@ -98,8 +98,6 @@ spec:
       value: {{ .Values.connections.studioNotifyHost }}:{{ .Values.studioNotify.containerPorts.app }}
     - name: NOTIFY_SERVICE
       value: {{ .Values.connections.notifyHost }}:{{ .Values.notify.containerPorts.app }}
-    - name: SOCKET_SERVICE
-      value: {{ .Values.connections.socketHost }}:{{ .Values.socket.containerPorts.app }}
     - name: SSO_SERVICE
       value: {{ .Values.connections.ssoauthHost }}:{{ .Values.ssoauth.containerPorts.app }}
     - name: DOCEDITOR_SERVICE

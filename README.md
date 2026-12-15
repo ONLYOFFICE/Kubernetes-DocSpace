@@ -23,7 +23,6 @@ The following guide covers the installation process of the ‘ONLYOFFICE Apps’
   * [Common parameters](#common-parameters)
   * [ONLYOFFICE Apps Application parameters](#onlyoffice-apps-application-parameters)
   * [ONLYOFFICE Apps Router Application additional parameters](#onlyoffice-apps-router-application-additional-parameters)
-  * [ONLYOFFICE Apps Socket Application additional parameters](#onlyoffice-apps-socket-application-additional-parameters)
   * [ONLYOFFICE Apps Ssoauth Application additional parameters](#onlyoffice-apps-ssoauth-application-additional-parameters)
   * [ONLYOFFICE Apps Proxy Frontend Application additional parameters](#onlyoffice-apps-proxy-frontend-application-additional-parameters)
   * [ONLYOFFICE Docs parameters](#onlyoffice-docs-parameters)
@@ -355,7 +354,6 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 | `connections.apiSystemHost`                            | The name of the ONLYOFFICE Apps Api System service                                                                      | `api-system`                  |
 | `connections.notifyHost`                               | The name of the ONLYOFFICE Apps Notify service                                                                          | `notify`                      |
 | `connections.studioNotifyHost`                         | The name of the ONLYOFFICE Apps Studio Notify service                                                                   | `studio-notify`               |
-| `connections.socketHost`                               | The name of the ONLYOFFICE Apps Socket service                                                                          | `socket`                      |
 | `connections.peopleServerHost`                         | The name of the ONLYOFFICE Apps People Server service                                                                   | `people-server`               |
 | `connections.filesHost`                                | The name of the ONLYOFFICE Apps Files service                                                                           | `files`                       |
 | `connections.filesWorkerHost`                        | The name of the ONLYOFFICE Apps Files Worker service                                                                  | `files-worker`              |
@@ -480,7 +478,7 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 
 * Application* Note: Since all available Applications have some identical parameters, a description for each of them has not been added to the table, but combined into one.
 Instead of `Application`, the parameter name should have the following values: `files`, `peopleServer`, `router`, `healthchecks`, `apiSystem`, `api`, `backup`, `backupWorker`, 
-`clearEvents`, `doceditor`, `filesWorker`, `login`, `notify`, `socket`, `ssoauth`, `studio`, `studioNotify`, `proxyFrontend`, `docs`,  `opensearch`, `identity.authorization`, `identity.api`, `sdk`, `telegram`, `ai`, `aiWorker`, `aiMCP` and `aiChat`.
+`clearEvents`, `doceditor`, `filesWorker`, `login`, `notify`, `ssoauth`, `studio`, `studioNotify`, `proxyFrontend`, `docs`,  `opensearch`, `identity.authorization`, `identity.api`, `sdk`, `telegram`, `ai`, `aiWorker`, `aiMCP` and `aiChat`.
 
 ### ONLYOFFICE Apps Router Application additional parameters
 
@@ -505,11 +503,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `router.resolver.dns`                                    | [Configures](https://github.com/openresty/openresty/#resolvconf-parsing) name server used to resolve names of upstream servers into addresses. If set to, it takes priority over the `router.resolver.local` | `""` |
 | `router.resolver.local`                                  | Allows you to use the DNS configuration of the container. If set to `on`, the standard path "/etc/resolv.conf" will be used. You can specify an arbitrary path | `on` |
 
-### ONLYOFFICE Apps Socket Application additional parameters
-
-| Parameter                                                | Description                                                                                                     | Default              |
-|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
-| `socket.containerPorts.socket`                           | Socket additional container port                                                                                | `9899`               |
+* Note: The Router picks the Studio pod for the long polling requests of `/socket.io` by the client address: the first address of `X-Forwarded-For`, or the address of the connection if there is no such header. If the Ingress Controller or the load balancer in front of the Router does not pass the client address, the Router sees the address of the proxy instead: the clients are then spread by proxy address only, and a client whose requests come through different proxies can lose its long polling session. For a Router exposed through a Service of the `LoadBalancer` or `NodePort` type, set `router.service.externalTrafficPolicy` to `Local` to keep the client address. The Router finds the Studio pods with the name servers of `/etc/resolv.conf` of its container, the `router.resolver.*` parameters do not change it.
 
 ### ONLYOFFICE Apps Ssoauth Application additional parameters
 

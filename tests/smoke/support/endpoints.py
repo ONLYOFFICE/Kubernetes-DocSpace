@@ -2,6 +2,7 @@
 ROOT = "/"
 HEALTH_LIVENESS = "/healthchecks/liveness/"
 UNKNOWN_API = "/api/2.0/this-endpoint-does-not-exist"
+SOCKET_HANDSHAKE = "/socket.io/?EIO=4&transport=polling"  # Engine.IO open request, served by Studio
 
 CAPABILITIES = "/api/2.0/capabilities.json"
 BUILD_VERSION = "/api/2.0/settings/version/build"

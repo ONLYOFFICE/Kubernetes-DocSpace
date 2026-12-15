@@ -21,7 +21,6 @@ data:
         (dict "serviceName" "people_server" "serviceUrlVar" "people_service_url"    "host" .Values.connections.peopleServerHost          "port" .Values.peopleServer.containerPorts.app)
         (dict "serviceName" "api"           "serviceUrlVar" "webapi_service_url"    "host" .Values.connections.apiHost                   "port" .Values.api.containerPorts.app)
         (dict "serviceName" "studio"        "serviceUrlVar" "webstudio_service_url" "host" .Values.connections.studioHost                "port" .Values.studio.containerPorts.app)
-        (dict "serviceName" "socket"        "serviceUrlVar" "socket_io_url"         "host" .Values.connections.socketHost                "port" .Values.socket.containerPorts.app)
         (dict "serviceName" "sso"           "serviceUrlVar" "sso_service_url"       "host" .Values.connections.ssoauthHost               "port" .Values.ssoauth.containerPorts.app)
         (dict "serviceName" "doceditor"     "serviceUrlVar" "doceditor_service_url" "host" .Values.connections.doceditorHost             "port" .Values.doceditor.containerPorts.app)
         (dict "serviceName" "login"         "serviceUrlVar" "login_service_url"     "host" .Values.connections.loginHost                 "port" .Values.login.containerPorts.app)
@@ -40,6 +39,102 @@ data:
     {{- end }}
 
     sed -i 's/$dashboards_host/127.0.0.1/g' {{ $conf }}
+
+    # /socket.io: Studio keeps a session in the memory of the pod that opened it. A new WebSocket is one connection, so
+    # any pod serves it. Long polling, and the WebSocket it is upgraded to ("sid"), are several requests: the client
+    # address picks their pod, the same one on every Router replica that knows the same pods: a replica can be a few seconds
+    # late after a pod comes or goes. The "hash" of an upstream cannot do it: it balances
+    # between the addresses of one name. A pod that is gone fails fast, so that the client opens a new session elsewhere.
+    cat > /etc/nginx/conf.d/socket-io.conf <<'EOF'
+    upstream socket_io_any {
+        server {{ .Values.connections.studioHost }}:{{ .Values.studio.containerPorts.app }};
+    }
+    EOF
+    cat > /etc/nginx/conf.d/socket-io-peer.lua <<'EOF'
+    if ngx.var.arg_transport == "websocket" and not ngx.var.arg_sid then
+        return
+    end
+
+    local port = {{ .Values.studio.containerPorts.app }}
+    local ttl = 5 -- seconds a worker keeps the pod addresses
+
+    -- Kept between requests, one per worker
+    local state = package.loaded.socket_io_state
+    if not state then
+        state = { nameservers = {}, domain = "{{ include "docspace.namespace" . }}.svc.cluster.local", expires = 0 }
+        for line in io.lines("/etc/resolv.conf") do
+            local nameserver = line:match("^%s*nameserver%s+(%S+)")
+            if nameserver then
+                table.insert(state.nameservers, nameserver:find(":", 1, true) and "[" .. nameserver .. "]" or nameserver)
+            end
+            -- The cluster domain can differ from cluster.local
+            for domain in (line:match("^%s*search%s+(.*)") or ""):gmatch("%S+") do
+                if domain:find("{{ include "docspace.namespace" . }}.svc.", 1, true) == 1 then
+                    state.domain = domain
+                end
+            end
+        end
+        package.loaded.socket_io_state = state
+    end
+
+    local function resolve()
+        local resolver = require "resty.dns.resolver"
+        local dns, err = resolver:new({ nameservers = state.nameservers, retrans = 2, timeout = 1000 })
+        if not dns then
+            return nil, err
+        end
+
+        for _, qtype in ipairs({ resolver.TYPE_A, resolver.TYPE_AAAA }) do
+            local answers
+            answers, err = dns:query("studio-headless." .. state.domain, { qtype = qtype })
+            local found = {}
+            for _, answer in ipairs(answers or {}) do
+                if answer.address then
+                    table.insert(found, answer.type == resolver.TYPE_AAAA and "[" .. answer.address .. "]" or answer.address)
+                end
+            end
+            if #found > 0 then
+                return found
+            end
+            err = err or (answers and answers.errstr)
+        end
+
+        return nil, err or "no address"
+    end
+
+    if state.expires <= ngx.now() then
+        -- The other requests of the worker use the old addresses while this one asks the DNS server
+        if state.addresses then
+            state.expires = ngx.now() + ttl
+        end
+
+        local found, err = resolve()
+        if found then
+            state.addresses = found
+        else
+            ngx.log(ngx.ERR, "socket.io: cannot resolve the Studio pods: ", err)
+        end
+        state.expires = ngx.now() + ttl
+    end
+
+    -- The highest hash of "pod, client" wins: no order of the addresses matters, and a pod that comes or goes moves only
+    -- its own share of the clients
+    local client = (ngx.var.http_x_forwarded_for or ""):match("[^,%s]+") or ngx.var.remote_addr
+    -- Some proxies add the port, and every connection of a client has another one
+    client = client:match("^%[(.-)%]") or client:match("^([%d.]+):%d+$") or client
+    local best, peer
+    for _, address in ipairs(state.addresses or {}) do
+        local weight = ngx.md5(address .. " " .. client)
+        if not best or weight > best then
+            best, peer = weight, address
+        end
+    end
+
+    if peer then
+        ngx.var.socket_io_upstream = peer .. ":" .. port
+    end
+    EOF
+    sed -i 's/proxy_pass $socket_io_url;/set $socket_io_upstream socket_io_any;\n\t\taccess_by_lua_file \/etc\/nginx\/conf.d\/socket-io-peer.lua;\n\t\tproxy_connect_timeout 3s;\n\t\tproxy_pass http:\/\/$socket_io_upstream;/' {{ $conf }}
 
     {{- if contains "https://" .Values.connections.documentServerHost }}
     sed -i 's/proxy_pass $document_server/proxy_pass https:\/\/{{ trimPrefix "https://" .Values.connections.documentServerHost }}/g' {{ $conf }}
