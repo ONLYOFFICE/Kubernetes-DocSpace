@@ -10,7 +10,8 @@
 
 * Removed the Socket application: the Studio application serves `/socket.io` now, and the Router sends it there. The `socket.*` and `connections.socketHost` parameters are removed; an upgrade deletes the `socket` Deployment, Service and HorizontalPodAutoscaler
 * This version of the chart needs images whose Studio serves `/socket.io`. With the `4.0.0` images there are no live updates: their Studio does not have it. Update `images.tag` together with the chart
-* Added the headless `studio-headless` Service. The Router sends the long polling requests of `/socket.io` from one client address to one Studio pod, so that these connections work with several Studio replicas. When Studio pods come or go, the clients of a changed pod open a new session, and Router replicas can disagree for a few seconds
+* Added the headless `studio-headless` Service. Studio marks the session IDs of `/socket.io` with its pod IP (`SOCKET_NODE_ADDRESS`), and the Router sends the long polling requests of a session to the pod with that mark, so that these connections work with several Studio replicas behind any load balancer, Ingress Controller or Gateway. When Studio pods come or go, the clients of a changed pod open a new session
+* A stopping Studio pod waits 15 seconds in a `preStop` hook (`studio.lifecycleHooks`) before it closes its `/socket.io` sessions, so that the Router replicas stop sending it their requests first
 
 ## 4.0.0
 

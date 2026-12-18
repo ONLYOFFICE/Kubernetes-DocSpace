@@ -4107,7 +4107,12 @@ studio:
   # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
   # It is used to trigger events to run at certain points in a container's lifecycle
   # There are two hooks that are exposed: `PostStart` and `PreStop`
-  lifecycleHooks: {}
+  # The default `preStop` keeps a stopping Studio pod serving `/socket.io` for 15 seconds after it leaves the Service,
+  # until every Router replica stops sending it the requests of its sessions
+  lifecycleHooks:
+    preStop:
+      exec:
+        command: ["sleep", "15"]
   # studio.containerPorts.app Studio container port
   containerPorts:
     app: 5050

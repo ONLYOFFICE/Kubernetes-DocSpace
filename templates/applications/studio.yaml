@@ -139,6 +139,11 @@ spec:
         {{- end }}
         resources: {{- toYaml .Values.studio.resources | nindent 10 }}
         env:
+        # The pod IP: Studio marks the session IDs of /socket.io with it, and the Router finds the pod of a session by the mark
+        - name: SOCKET_NODE_ADDRESS
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
         - name: MYSQL_USER
           value: {{ default .Values.connections.mysqlUser .Values.studio.mysqlUser }}
         - name: MYSQL_PASSWORD

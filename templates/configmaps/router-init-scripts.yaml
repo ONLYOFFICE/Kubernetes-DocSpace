@@ -40,18 +40,20 @@ data:
 
     sed -i 's/$dashboards_host/127.0.0.1/g' {{ $conf }}
 
-    # /socket.io: Studio keeps a session in the memory of the pod that opened it. A new WebSocket is one connection, so
-    # any pod serves it. Long polling, and the WebSocket it is upgraded to ("sid"), are several requests: the client
-    # address picks their pod, the same one on every Router replica that knows the same pods: a replica can be a few seconds
-    # late after a pod comes or goes. The "hash" of an upstream cannot do it: it balances
-    # between the addresses of one name. A pod that is gone fails fast, so that the client opens a new session elsewhere.
+    # /socket.io: Studio keeps a session in the memory of the pod that opened it. A request with no session ID (the long
+    # polling handshake, a new WebSocket) goes to any pod through the Service. Studio starts the session IDs it issues with
+    # the mark of its pod, the first 8 hexadecimal digits of the MD5 of the pod IP that it reads from SOCKET_NODE_ADDRESS
+    # ("<mark>.<random>"). The other requests of the session carry it, and the Router sends them to the pod with that mark
+    # among the addresses of the headless Service, whatever the client address is. A session ID with no mark, or with the
+    # mark of a pod that is gone, goes through the Service, and Studio answers it as an unknown session.
     cat > /etc/nginx/conf.d/socket-io.conf <<'EOF'
     upstream socket_io_any {
         server {{ .Values.connections.studioHost }}:{{ .Values.studio.containerPorts.app }};
     }
     EOF
     cat > /etc/nginx/conf.d/socket-io-peer.lua <<'EOF'
-    if ngx.var.arg_transport == "websocket" and not ngx.var.arg_sid then
+    local mark = (ngx.var.arg_sid or ""):match("^(%x%x%x%x%x%x%x%x)%.")
+    if not mark then
         return
     end
 
@@ -61,7 +63,7 @@ data:
     -- Kept between requests, one per worker
     local state = package.loaded.socket_io_state
     if not state then
-        state = { nameservers = {}, domain = "{{ include "docspace.namespace" . }}.svc.cluster.local", expires = 0 }
+        state = { nameservers = {}, domain = "{{ include "docspace.namespace" . }}.svc.cluster.local", expires = 0, refreshed = 0 }
         for line in io.lines("/etc/resolv.conf") do
             local nameserver = line:match("^%s*nameserver%s+(%S+)")
             if nameserver then
@@ -77,6 +79,56 @@ data:
         package.loaded.socket_io_state = state
     end
 
+    -- The address as Studio writes it before it takes the MD5 for the mark: IPv4 as it is, IPv6 in the compressed form
+    -- of RFC 5952 (lower case, no leading zeros, the longest run of zero groups as "::")
+    local function canonical(address)
+        if not address:find(":", 1, true) then
+            return address
+        end
+        local head, tail = address:lower():match("^(.-)::(.*)$")
+        local groups = {}
+        local function add(part)
+            for group in part:gmatch("[^:]+") do
+                table.insert(groups, tonumber(group, 16))
+            end
+        end
+        if head then
+            add(head)
+            local right = {}
+            for group in tail:gmatch("[^:]+") do
+                table.insert(right, tonumber(group, 16))
+            end
+            for _ = 1, 8 - #groups - #right do
+                table.insert(groups, 0)
+            end
+            for _, group in ipairs(right) do
+                table.insert(groups, group)
+            end
+        else
+            add(address:lower())
+        end
+        local best_at, best_len, at, len = 0, 0, 0, 0
+        for i = 1, 8 do
+            if groups[i] == 0 then
+                if len == 0 then at = i end
+                len = len + 1
+                if len > best_len then best_at, best_len = at, len end
+            else
+                len = 0
+            end
+        end
+        local parts = {}
+        for i = 1, 8 do
+            parts[i] = string.format("%x", groups[i] or 0)
+        end
+        if best_len < 2 then
+            return table.concat(parts, ":")
+        end
+        local left = table.concat(parts, ":", 1, best_at - 1)
+        local right = table.concat(parts, ":", best_at + best_len, 8)
+        return left .. "::" .. right
+    end
+
     local function resolve()
         local resolver = require "resty.dns.resolver"
         local dns, err = resolver:new({ nameservers = state.nameservers, retrans = 2, timeout = 1000 })
@@ -90,7 +142,7 @@ data:
             local found = {}
             for _, answer in ipairs(answers or {}) do
                 if answer.address then
-                    table.insert(found, answer.type == resolver.TYPE_AAAA and "[" .. answer.address .. "]" or answer.address)
+                    table.insert(found, canonical(answer.address))
                 end
             end
             if #found > 0 then
@@ -102,12 +154,12 @@ data:
         return nil, err or "no address"
     end
 
-    if state.expires <= ngx.now() then
+    local function refresh()
+        state.refreshed = ngx.now()
         -- The other requests of the worker use the old addresses while this one asks the DNS server
         if state.addresses then
             state.expires = ngx.now() + ttl
         end
-
         local found, err = resolve()
         if found then
             state.addresses = found
@@ -117,24 +169,31 @@ data:
         state.expires = ngx.now() + ttl
     end
 
-    -- The highest hash of "pod, client" wins: no order of the addresses matters, and a pod that comes or goes moves only
-    -- its own share of the clients
-    local client = (ngx.var.http_x_forwarded_for or ""):match("[^,%s]+") or ngx.var.remote_addr
-    -- Some proxies add the port, and every connection of a client has another one
-    client = client:match("^%[(.-)%]") or client:match("^([%d.]+):%d+$") or client
-    local best, peer
-    for _, address in ipairs(state.addresses or {}) do
-        local weight = ngx.md5(address .. " " .. client)
-        if not best or weight > best then
-            best, peer = weight, address
+    local function find()
+        for _, address in ipairs(state.addresses or {}) do
+            if ngx.md5(address):sub(1, 8) == mark then
+                return address
+            end
         end
     end
 
+    if state.expires <= ngx.now() then
+        refresh()
+    end
+
+    local peer = find()
+    -- A pod that came after the last look: ask the DNS server again, at most once a second per worker
+    if not peer and ngx.now() - state.refreshed >= 1 then
+        refresh()
+        peer = find()
+    end
+
     if peer then
-        ngx.var.socket_io_upstream = peer .. ":" .. port
+        ngx.var.socket_io_upstream = (peer:find(":", 1, true) and "[" .. peer .. "]" or peer) .. ":" .. port
     end
     EOF
-    sed -i 's/proxy_pass $socket_io_url;/set $socket_io_upstream socket_io_any;\n\t\taccess_by_lua_file \/etc\/nginx\/conf.d\/socket-io-peer.lua;\n\t\tproxy_connect_timeout 3s;\n\t\tproxy_pass http:\/\/$socket_io_upstream;/' {{ $conf }}
+    grep -q 'proxy_pass $socket_io_url;' {{ $conf }} || { echo "router: 'proxy_pass \$socket_io_url;' is not found in {{ $conf }}" >&2; exit 1; }
+    sed -i 's/proxy_pass $socket_io_url;/set $socket_io_upstream socket_io_any; access_by_lua_file \/etc\/nginx\/conf.d\/socket-io-peer.lua; proxy_connect_timeout 3s; proxy_pass http:\/\/$socket_io_upstream;/' {{ $conf }}
 
     {{- if contains "https://" .Values.connections.documentServerHost }}
     sed -i 's/proxy_pass $document_server/proxy_pass https:\/\/{{ trimPrefix "https://" .Values.connections.documentServerHost }}/g' {{ $conf }}
