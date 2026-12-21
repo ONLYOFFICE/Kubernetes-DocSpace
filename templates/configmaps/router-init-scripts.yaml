@@ -21,7 +21,6 @@ data:
         (dict "serviceName" "people_server" "serviceUrlVar" "people_service_url"    "host" .Values.connections.peopleServerHost          "port" .Values.peopleServer.containerPorts.app)
         (dict "serviceName" "api"           "serviceUrlVar" "webapi_service_url"    "host" .Values.connections.apiHost                   "port" .Values.api.containerPorts.app)
         (dict "serviceName" "studio"        "serviceUrlVar" "webstudio_service_url" "host" .Values.connections.studioHost                "port" .Values.studio.containerPorts.app)
-        (dict "serviceName" "socket"        "serviceUrlVar" "socket_io_url"         "host" .Values.connections.socketHost                "port" .Values.socket.containerPorts.app)
         (dict "serviceName" "sso"           "serviceUrlVar" "sso_service_url"       "host" .Values.connections.ssoauthHost               "port" .Values.ssoauth.containerPorts.app)
         (dict "serviceName" "doceditor"     "serviceUrlVar" "doceditor_service_url" "host" .Values.connections.doceditorHost             "port" .Values.doceditor.containerPorts.app)
         (dict "serviceName" "login"         "serviceUrlVar" "login_service_url"     "host" .Values.connections.loginHost                 "port" .Values.login.containerPorts.app)
@@ -40,6 +39,16 @@ data:
     {{- end }}
 
     sed -i 's/$dashboards_host/127.0.0.1/g' {{ $conf }}
+
+    # /socket.io: Studio keeps a session in the memory of the pod that opened it. A request with no session ID (the long
+    # polling handshake, a new WebSocket) goes to any pod through the Service. Studio starts the session IDs it issues with
+    # the mark of its pod, the first 8 hexadecimal digits of the MD5 of the pod IP that it reads from SOCKET_NODE_ADDRESS
+    # ("<mark>.<random>"). The other requests of the session carry it, and the Router sends them to the pod with that mark
+    # among the addresses of the headless Service, whatever the client address is. A session ID with no mark, or with the
+    # mark of a pod that is gone, goes through the Service, and Studio answers it as an unknown session.
+    # The upstream and the script come from the router-socket-io ConfigMap (sources/scripts/socket-io-peer.lua).
+    grep -q 'proxy_pass $socket_io_url;' {{ $conf }} || { echo "router: 'proxy_pass \$socket_io_url;' is not found in {{ $conf }}" >&2; exit 1; }
+    sed -i 's/proxy_pass $socket_io_url;/set $socket_io_upstream socket_io_any; access_by_lua_file \/etc\/nginx\/lua\/socket-io-peer.lua; proxy_connect_timeout 3s; proxy_pass http:\/\/$socket_io_upstream;/' {{ $conf }}
 
     {{- if contains "https://" .Values.connections.documentServerHost }}
     sed -i 's/proxy_pass $document_server/proxy_pass https:\/\/{{ trimPrefix "https://" .Values.connections.documentServerHost }}/g' {{ $conf }}

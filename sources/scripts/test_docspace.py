@@ -14,7 +14,6 @@ api = os.environ.get('API_SERVICE')
 studio = os.environ.get('STUDIO_SERVICE')
 studioNotify = os.environ.get('STUDIONOTIFY_SERVICE')
 notify = os.environ.get('NOTIFY_SERVICE')
-socket = os.environ.get('SOCKET_SERVICE')
 sso = os.environ.get('SSO_SERVICE')
 doceditor = os.environ.get('DOCEDITOR_SERVICE')
 clearEvents = os.environ.get('CLEAREVENTS_SERVICE')
@@ -23,7 +22,7 @@ docs = os.environ.get('DOCS_SERVICE')
 proxyFrontend = os.environ.get('PROXYFRONTEND_SERVICE')
 apiSystem = os.environ.get('APISYSTEM_SERVICE')
 
-docspace_services = [backup, backupWorker, files, filesWorker, people, api, studio, studioNotify, notify, socket, doceditor, clearEvents, login]
+docspace_services = [backup, backupWorker, files, filesWorker, people, api, studio, studioNotify, notify, doceditor, clearEvents, login]
 docspace_proxy = [router]
 
 if apiSystem:
@@ -193,9 +192,7 @@ def get_docspace_status():
     docspace_adapter = HTTPAdapter(max_retries=2)
     docspace_session = requests.Session()
     for i in docspace_services:
-        if i.split(":")[0] == 'socket':
-            url = f'http://{i}/'
-        elif i.split(":")[0] == 'doceditor':
+        if i.split(":")[0] == 'doceditor':
             url = f'http://{i}/doceditor/health'
         elif i.split(":")[0] == 'login':
             url = f'http://{i}/login/health'
@@ -205,7 +202,7 @@ def get_docspace_status():
         try:
             response = docspace_session.get(url, timeout=5)
             i = i.split(":")[0]
-            if i == 'socket' or i == 'doceditor':
+            if i == 'doceditor':
                 code = response.status_code
                 if code == 200:
                     total_result[i] = 'Healthy'

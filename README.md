@@ -23,7 +23,6 @@ The following guide covers the installation process of the ‘ONLYOFFICE Apps’
   * [Common parameters](#common-parameters)
   * [ONLYOFFICE Apps Application parameters](#onlyoffice-apps-application-parameters)
   * [ONLYOFFICE Apps Router Application additional parameters](#onlyoffice-apps-router-application-additional-parameters)
-  * [ONLYOFFICE Apps Socket Application additional parameters](#onlyoffice-apps-socket-application-additional-parameters)
   * [ONLYOFFICE Apps Ssoauth Application additional parameters](#onlyoffice-apps-ssoauth-application-additional-parameters)
   * [ONLYOFFICE Apps Proxy Frontend Application additional parameters](#onlyoffice-apps-proxy-frontend-application-additional-parameters)
   * [ONLYOFFICE Docs parameters](#onlyoffice-docs-parameters)
@@ -355,7 +354,6 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 | `connections.apiSystemHost`                            | The name of the ONLYOFFICE Apps Api System service                                                                      | `api-system`                  |
 | `connections.notifyHost`                               | The name of the ONLYOFFICE Apps Notify service                                                                          | `notify`                      |
 | `connections.studioNotifyHost`                         | The name of the ONLYOFFICE Apps Studio Notify service                                                                   | `studio-notify`               |
-| `connections.socketHost`                               | The name of the ONLYOFFICE Apps Socket service                                                                          | `socket`                      |
 | `connections.peopleServerHost`                         | The name of the ONLYOFFICE Apps People Server service                                                                   | `people-server`               |
 | `connections.filesHost`                                | The name of the ONLYOFFICE Apps Files service                                                                           | `files`                       |
 | `connections.filesWorkerHost`                        | The name of the ONLYOFFICE Apps Files Worker service                                                                  | `files-worker`              |
@@ -467,7 +465,8 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 | `Application.image.tag`                                   | "Application" container image tag. If set to, it takes priority over the `images.tag`. Individual values for `proxyFrontend`, `docs` and `opensearch` | `""` |
 | `Application.image.pullPolicy`                            | "Application" container image pull policy                                                                       | `IfNotPresent`                            |
 | `Application.containerSecurityContext.enabled`            | Enable security context for containers in "Application" pods. If set to, it takes priority over the `containerSecurityContext` | `false`                    |
-| `Application.lifecycleHooks`                              | Defines the Backup [container lifecycle hooks](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks). It is used to trigger events to run at certain points in a container's lifecycle | `{}` |
+| `Application.lifecycleHooks`                              | Defines the Application [container lifecycle hooks](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks). It is used to trigger events to run at certain points in a container's lifecycle | `{}`, for Studio a `preStop` hook that waits 15 seconds |
+| `studio.terminationGracePeriodSeconds`                    | The time a stopping Studio pod gets before it is killed, the `preStop` hook included | `45` |
 | `Application.containerPorts.app`                          | "Application" container port. Not used in `router`, `proxyFrontend`, `identity.authorization`, `identity.api` and `aiMCP`                                            | `5050`                                    |
 | `Application.startupProbe.enabled`                        | Enable startupProbe for "Application" container                                                                 | `true`                                    |
 | `Application.readinessProbe.enabled`                      | Enable readinessProbe for "Application" container                                                               | `true`                                    |
@@ -480,7 +479,7 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 
 * Application* Note: Since all available Applications have some identical parameters, a description for each of them has not been added to the table, but combined into one.
 Instead of `Application`, the parameter name should have the following values: `files`, `peopleServer`, `router`, `healthchecks`, `apiSystem`, `api`, `backup`, `backupWorker`, 
-`clearEvents`, `doceditor`, `filesWorker`, `login`, `notify`, `socket`, `ssoauth`, `studio`, `studioNotify`, `proxyFrontend`, `docs`,  `opensearch`, `identity.authorization`, `identity.api`, `sdk`, `telegram`, `ai`, `aiWorker`, `aiMCP` and `aiChat`.
+`clearEvents`, `doceditor`, `filesWorker`, `login`, `notify`, `ssoauth`, `studio`, `studioNotify`, `proxyFrontend`, `docs`,  `opensearch`, `identity.authorization`, `identity.api`, `sdk`, `telegram`, `ai`, `aiWorker`, `aiMCP` and `aiChat`.
 
 ### ONLYOFFICE Apps Router Application additional parameters
 
@@ -494,7 +493,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `router.extraConf.templates.configMap`                   | The name of the ConfigMap containing configuration file templates containing environment variables. The values of these variables will be substituted when the container is started | `""` |
 | `router.extraConf.templates.fileName`                    | The names of the configuration file templates containing environment variables. Must be the same as the `key` names in `router.extraConf.templates.configMap`. May contain multiple values | `10.example.conf.template` |
 | `router.extraConf.confd.configMap`                       | The name of the ConfigMap containing additional custom configuration files. These files will be map in the `/etc/nginx/conf.d/` directory of the container | `""` |
-| `router.extraConf.confd.fileName`                        | The names of the configuration files containing custom configuration files. Must be the same as the `key` names in `router.extraConf.confd.configMap`. May contain multiple values | `example.conf` |
+| `router.extraConf.confd.fileName`                        | The names of the configuration files containing custom configuration files. Must be the same as the `key` names in `router.extraConf.confd.configMap`. May contain multiple values. `socket-io.conf` is reserved by the chart | `example.conf` |
 | `router.service.existing`                                | The name of an existing service for Router. If not set, a service named `router` will be created                | `""`                 |
 | `router.service.annotations`                             | Map of annotations to add to the Router service                                                                 | `{}`                 |
 | `router.service.port.external`                           | Router service port                                                                                             | `8092`               |
@@ -505,11 +504,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `router.resolver.dns`                                    | [Configures](https://github.com/openresty/openresty/#resolvconf-parsing) name server used to resolve names of upstream servers into addresses. If set to, it takes priority over the `router.resolver.local` | `""` |
 | `router.resolver.local`                                  | Allows you to use the DNS configuration of the container. If set to `on`, the standard path "/etc/resolv.conf" will be used. You can specify an arbitrary path | `on` |
 
-### ONLYOFFICE Apps Socket Application additional parameters
-
-| Parameter                                                | Description                                                                                                     | Default              |
-|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
-| `socket.containerPorts.socket`                           | Socket additional container port                                                                                | `9899`               |
+* Note: Studio starts the session IDs of `/socket.io` with the mark of its pod (the MD5 of the pod IP, which the chart passes in `SOCKET_NODE_ADDRESS`), and the Router sends the long polling requests of a session, and the WebSocket it is upgraded to, to the pod with that mark. This keeps a session on its pod behind any load balancer, Ingress Controller, Gateway or proxy, and does not depend on the client address. A request with no session ID goes to any Studio pod. It needs images whose Studio marks the session IDs: with other images, run a single Studio replica for clients that use long polling. The Router finds the Studio pods with the name servers of `/etc/resolv.conf` of its container, the `router.resolver.*` parameters do not change it.
 
 ### ONLYOFFICE Apps Ssoauth Application additional parameters
 

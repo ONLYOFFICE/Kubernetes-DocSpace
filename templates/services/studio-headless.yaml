@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio-headless
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: studio
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  ports:
+  - port: {{ .Values.studio.containerPorts.app }}
+    name: app
+    targetPort: {{ .Values.studio.containerPorts.app }}
+  selector:
+    app: studio
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  type: ClusterIP
+  clusterIP: None
