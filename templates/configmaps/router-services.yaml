@@ -29,6 +29,8 @@ data:
     }
     {{- end }}
     location = /meet {
+        # Relative: the scheme and port of the Router are not the ones browsers use
+        absolute_redirect off;
         return 301 /meet/;
     }
     location ^~ /meet/ {
@@ -40,6 +42,8 @@ data:
   {{- if .Values.chat.enabled }}
   server-chat.conf: |-
     location = /chat {
+        # Relative: the scheme and port of the Router are not the ones browsers use
+        absolute_redirect off;
         return 301 /chat/;
     }
     location ^~ /chat/ {

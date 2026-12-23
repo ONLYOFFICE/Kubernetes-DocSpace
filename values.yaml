@@ -6259,7 +6259,7 @@ chat:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-chat
     # chat.image.tag Chat container image tag
-    tag: c60f798742
+    tag: cdab779fec
     # chat.image.pullPolicy Chat container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Chat Pod
