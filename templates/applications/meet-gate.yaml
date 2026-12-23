@@ -93,6 +93,34 @@ spec:
       {{- with .Values.meet.gate.initContainers.custom }}
       {{- toYaml . | nindent 6 }}
       {{- end }}
+      # Creates the roles and applies pending changes of the schema. Restarts until the database accepts connections.
+      # Only this container gets the password of the PostgreSQL superuser
+      - name: migrate
+        image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
+        imagePullPolicy: {{ .Values.meet.image.pullPolicy }}
+        {{- if .Values.meet.gate.containerSecurityContext.enabled }}
+        securityContext: {{- include "docspace.securityContext" .Values.meet.gate.containerSecurityContext | nindent 10 }}
+        {{- end }}
+        resources: {{- toYaml .Values.meet.gate.initContainers.migrate.resources | nindent 10 }}
+        command: ['/usr/local/bin/meet-gate', 'migrate']
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.postgresql.secretName" . }}
+              key: {{ .Values.postgresql.secretKeyName }}
+        - name: MEET_GATE_APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_GATE_APP_PASSWORD
+        - name: MEET_GATE_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_GATE_ADMIN_PASSWORD
+        - name: MEET_GATE_MIGRATE_DATABASE_URL
+          value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
       # The public keys are derived from the private keys of the Secret. The gate runs as UID 1000 and reads the keys as this user
       - name: prepare-keys
         image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
@@ -146,11 +174,6 @@ spec:
         env:
         - name: MEET_SERVICE
           value: gate
-        - name: POSTGRES_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: {{ template "docspace.postgresql.secretName" . }}
-              key: {{ .Values.postgresql.secretKeyName }}
         - name: MEET_GATE_APP_PASSWORD
           valueFrom:
             secretKeyRef:
@@ -161,8 +184,6 @@ spec:
             secretKeyRef:
               name: {{ template "docspace.meet.secretName" . }}
               key: MEET_GATE_ADMIN_PASSWORD
-        - name: MEET_GATE_MIGRATE_DATABASE_URL
-          value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
         - name: MEET_GATE_DATABASE_URL
           value: "postgresql://gate_app:$(MEET_GATE_APP_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
         - name: MEET_GATE_ADMIN_DATABASE_URL

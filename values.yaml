@@ -5939,7 +5939,7 @@ meet:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-meet
     # meet.image.tag Meet container image tag
-    tag: eb7187a27d
+    tag: 9570a1d616
     # meet.image.pullPolicy Meet container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Meet Pod
@@ -6059,6 +6059,17 @@ meet:
     # If set to, it takes priority over the `tolerations`
     tolerations: []
     initContainers:
+      # Creates the database roles and applies the schema
+      migrate:
+        # meet.gate.initContainers.migrate.resources.requests The requested resources for the migrate container
+        # meet.gate.initContainers.migrate.resources.limits The resources limits for the migrate container
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
       # Prepares the signing keys of the secret for Meet Gate
       prepareKeys:
         containerSecurityContext:
@@ -6248,7 +6259,7 @@ chat:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-chat
     # chat.image.tag Chat container image tag
-    tag: a61729b200
+    tag: c60f798742
     # chat.image.pullPolicy Chat container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Chat Pod
