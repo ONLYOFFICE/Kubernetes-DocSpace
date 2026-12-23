@@ -12,6 +12,12 @@
 * This version of the chart needs images whose Studio serves `/socket.io`. With the `4.0.0` images there are no live updates: their Studio does not have it. Update `images.tag` together with the chart
 * Added the headless `studio-headless` Service. Studio marks the session IDs of `/socket.io` with its pod IP (`SOCKET_NODE_ADDRESS`), and the Router sends the long polling requests of a session to the pod with that mark, so that these connections work with several Studio replicas behind any load balancer, Ingress Controller or Gateway. When Studio pods come or go, the clients of a changed pod open a new session
 * A stopping Studio pod waits 15 seconds in a `preStop` hook (`studio.lifecycleHooks`) before it closes its `/socket.io` sessions, so that the Router replicas stop sending it their requests first, and `studio.terminationGracePeriodSeconds` (45 by default) keeps the 30 seconds it had to shut down after it
+* The Identity applications run the .NET service instead of the Java ones. This version of the chart needs images with the .NET Identity: update `images.tag` together with the chart
+* Identity moves the OAuth2 applications of the Java version when it starts and needs the same `SPRING_APPLICATION_ENCRYPTION_SECRET`: keep the `identity.secret.*` values on upgrade
+* Removed the parameters that only the Java Identity used: `identity.env.springProfilesActive`, `identity.env.multicast.enabled`, `identity.env.kubernetes.enabled`, `identity.env.grpcClientAddress.*`, `identity.authorization.containerPorts.grpc` and `identity.api.containerPorts.grpc`. The `identity-cache` Service, the `identity-role` Role and the `identity-rolebinding` RoleBinding of the Hazelcast cluster are removed too
+* Removed the `identity.serviceAccount.*` parameters and the `identity-sa` ServiceAccount, which gave the Java Identity access to the Kubernetes API for the Hazelcast cluster. The Identity applications use the common `serviceAccount` now, as the other applications do
+* `identity.env.region` must be 1 to 16 letters and digits, or empty for `local`: with any other value, such as `eu-west-1`, the chart fails to render, because Identity would use `local` instead of it
+* The `extraConf` files are now mounted to the Identity applications
 * Updated the ONLYOFFICE Docs subchart to 7.1.0
 
 ## 4.0.0

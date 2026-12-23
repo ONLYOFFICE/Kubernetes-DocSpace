@@ -517,15 +517,9 @@ Instead of `Application`, the parameter name should have the following values: `
 | Parameter                                                | Description                                                                                                     | Default              |
 |----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
 | `identity.enabled`                             | Enables Identity appications: `identity.authorization`, `identity.api`                                                                                 | `false`               |
-| `identity.serviceAccount.create`               | Enable Identity ServiceAccount creation. The `Role` and the `RoleBinding` required to build a cluster from identity replicas will be applied. If disabled, the common `serviceAccount` will be used | `false` |
-| `identity.env.springProfilesActive`            | Defines the environment variable to override/pick Spring profile. Default is `dev`                                                                       | `dev`              |
-| `identity.env.multicast.enabled`               | Defines whether multicast discovery will be used                                                                          | `false`              |
-| `identity.env.kubernetes.enabled`              | Defines whether k8s service discovery will be used                                                                        | `true`               |
-| `identity.env.region            `              | Defines the deployment region. Use "local" for local deployment or specify a region (e.g., "eu", "us") for regional queues| `local`               |
-| `identity.env.grpcClientAddress.authorization` | Defines the gRPC client registration addresses. These addresses are used to connect to the corresponding services. `authorization` specifies the gRPC address for the Identity Authorization service  | `static://identity-authorization:9999`    |
-| `identity.env.grpcClientAddress.registration`  | Specifies the gRPC address for the Identity API service                                                                   | `static://identity-api:8888`               |
+| `identity.env.region            `              | Defines the deployment region. Use "local" for local deployment or specify a region (e.g., "eu", "us"): 1 to 16 letters and digits| `local`               |
 | `identity.secret.existingSecret`               | Name of the existing secret file that must contain the variable SPRING_APPLICATION_ENCRYPTION_SECRET. If not specified, a new secret will be automatically generated. | `""`               |
-| `identity.secret.springEncryptionValue`        | The secret key used for encrypting sensitive data such as client_secret, access_token, and refresh_token                  | `true`               |
+| `identity.secret.springEncryptionValue`        | The key the Java version of Identity encrypted the client secrets with. Identity uses it to move the OAuth2 applications created before chart version 4.1.0, so keep the value on upgrade                  | `true`               |
 | `identity.secret.generate`                     | If `true`, a new secret will be automatically generated. If you experience OAuth2 access issues, set this to `false`        | `true`               |
 
 ### ONLYOFFICE Apps Identity Authorization Application additional parameters
@@ -1014,6 +1008,8 @@ where `POD_COUNT` is a number of the `APPLICATION` pods.
 ### 4. Encryption Key Management for Identity
 
 Starting from **chart version 3.2.0**, the encryption key used by the Identity service (`SPRING_APPLICATION_ENCRYPTION_SECRET`) is now created automatically and stored in a Kubernetes Secret.
+
+Starting from **chart version 4.1.0**, Identity is a .NET service. It reads this key only to move the OAuth2 applications created by the earlier Java version, so keep the same key when you upgrade.
 
 #### Upgrading from earlier versions
 

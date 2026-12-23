@@ -12,12 +12,8 @@ metadata:
   annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 data:
-  SPRING_PROFILES_ACTIVE: {{ .Values.identity.env.springProfilesActive | quote }}
-  SPRING_APPLICATION_REGION: {{ .Values.identity.env.region | quote }}
-  {{- if .Values.identity.serviceAccount.create }}
-  HZ_NETWORK_JOIN_MULTICAST_ENABLED: {{ .Values.identity.env.multicast.enabled | quote }}
-  HZ_NETWORK_JOIN_KUBERNETES_ENABLED: {{ .Values.identity.env.kubernetes.enabled | quote }}
-  HZ_NETWORK_JOIN_KUBERNETES_SERVICENAME: "identity-cache"
-  HZ_NETWORK_JOIN_KUBERNETES_NAMESPACE: {{ include "docspace.namespace" . | quote }}
+  {{- if not (regexMatch "^[A-Za-z0-9]{0,16}$" (toString (default "" .Values.identity.env.region))) }}
+  {{- fail "identity.env.region must be 1 to 16 letters and digits, or empty for `local`" }}
   {{- end }}
+  identity__region: {{ .Values.identity.env.region | quote }}
 {{- end }}

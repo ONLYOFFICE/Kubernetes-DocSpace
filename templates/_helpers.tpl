@@ -66,19 +66,6 @@ Get the ONLYOFFICE Apps Service Account name
 {{- end -}}
 
 {{/*
-Get the ONLYOFFICE Apps Identity Service Account name
-*/}}
-{{- define "docspace.identity.serviceAccountName" -}}
-{{- if .Values.identity.serviceAccount.create -}}
-    {{- printf "identity-sa" -}}
-{{- else if .Values.identity.serviceAccount.name -}}
-    {{ .Values.identity.serviceAccount.name }}
-{{- else -}}
-    {{ include "docspace.serviceAccountName" . }}
-{{- end -}}
-{{- end -}}
-
-{{/*
 Get the ONLYOFFICE Apps Security Context
 */}}
 {{- define "docspace.securityContext" -}}

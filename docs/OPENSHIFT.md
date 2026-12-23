@@ -11,7 +11,7 @@ The chart ships two SCCs in [`sources/scc`](../sources/scc): `scc-docspace-compo
 
 ## Assign SCC to service accounts
 > [!NOTE]
-> By default `serviceAccount.create` is `false`, so the pods run under the namespace `default` service account. The `wopi-sa` service account is created by the bundled ONLYOFFICE Docs subchart, and `identity-sa` is used when `identity.serviceAccount.create` is set to `true`.
+> By default `serviceAccount.create` is `false`, so the pods run under the namespace `default` service account. The `wopi-sa` service account is created by the bundled ONLYOFFICE Docs subchart.
 
 > [!IMPORTANT]
 > You must have `cluster-admin` privileges to manage SCCs.

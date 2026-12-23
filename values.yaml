@@ -3110,34 +3110,10 @@ login:
 identity:
   # identity.enabled Enables Identity installation
   enabled: true
-  serviceAccount:
-    # identity.serviceAccount.create Enable Identity ServiceAccount creation
-    # The `Role` and the `RoleBinding` required to build a cluster from identity replicas will be applied
-    # If disabled, the common `serviceAccount` will be used
-    create: false
-    # identity.serviceAccount.name Name of the Identity ServiceAccount to be used
-    # If not set and `identity.serviceAccount.create` is `true` the name will be `identity-sa`
-    # If not set and `identity.serviceAccount.create` is `false` the common `serviceAccount` will be used
-    name: ""
   env:
-    # identity.env.springProfilesActive is the environment variable to override/pick Spring profile. Default is `dev`
-    springProfilesActive: "prod,server"
-    # identity.env.multicast.enabled Defines whether multicast discovery will be used
-    multicast:
-      enabled: "false"
-    # identity.env.kubernetes.enabled Defines whether k8s service discovery will be used
-    kubernetes:
-      enabled: "true"
     # identity.env.region defines the deployment region
-    # Use "local" for local deployment or specify a region (e.g., "eu", "us") for regional queues
+    # Use "local" for local deployment or specify a region (e.g., "eu", "us"): 1 to 16 letters and digits. The codes and refresh tokens carry it as a prefix
     region: "local"
-    # identity.env.grpcClientRegistrationAddress defines the gRPC client registration addresses  
-    # These addresses are used to connect to the corresponding services  
-    grpcClientAddress:
-      # identity.env.grpcClientAddress.authorization specifies the gRPC address for the Identity Authorization service 
-      authorization: "static://identity-authorization:9999"
-      # identity.env.grpcClientAddress.registration specifies the gRPC address for the Identity API service  
-      registration: "static://identity-api:8888"
   # identity.brokerUriExistingSecret The name of the existing secret that contains the connection URI to the broker
   # If set to, it takes priority over those specified in `connections`
   # Must contain the `broker_uri` key
@@ -3148,7 +3124,8 @@ identity:
     ## SPRING_APPLICATION_ENCRYPTION_SECRET
     ## If not specified, a new secret will be automatically generated.
     existingSecret: ""
-    # identity.secret.springEncryptionValue The secret key used for encrypting sensitive data such as client_secret, access_token, and refresh_token
+    # identity.secret.springEncryptionValue The key the Java version of Identity encrypted the client secrets with
+    # Identity uses it to move the OAuth2 applications created before chart version 4.1.0, so keep the value on upgrade
     springEncryptionValue: ""
     # identity.secret.generate If true, a new secret will be automatically generated
     # If you experience OAuth2 access issues, set this to "false"
@@ -3285,8 +3262,6 @@ identity:
     containerPorts:
       # identity.authorization.containerPorts.authorization Identity authorization container port
       authorization: 8080
-      # identity.authorization.containerPorts.grpc Identity authorization grpc port
-      grpc: 9999
     # Probe used for the Identity container: startup, readiness and liveness probes
     # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
     # The parameters below for startup probes are used only when `identity.authorization.startupProbe.enabled=true`
@@ -3491,8 +3466,6 @@ identity:
     containerPorts:
       # identity.api.containerPorts.api Identity Api container port
       api: 9090
-      # identity.api.containerPorts.grpc Identity Api grpc port
-      grpc: 8888
     # Probe used for the Identity Api container: startup, readiness and liveness probes
     # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
     # The parameters below for startup probes are used only when `identity.api.startupProbe.enabled=true`
