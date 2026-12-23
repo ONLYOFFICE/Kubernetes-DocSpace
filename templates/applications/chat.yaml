@@ -118,6 +118,8 @@ spec:
             secretKeyRef:
               name: {{ template "docspace.chat.secretName" . }}
               key: CHAT_ADMIN_DATABASE_PASSWORD
+        - name: CHAT_ROLE_PREFIX
+          value: {{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "chat") }}
         - name: CHAT_MIGRATE_DATABASE_URL
           value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
       containers:
@@ -164,7 +166,7 @@ spec:
         - name: CHAT_LISTEN
           value: "0.0.0.0:{{ .Values.chat.containerPorts.app }}"
         - name: CHAT_DATABASE_URL
-          value: "postgresql://chat_app:$(CHAT_APP_DATABASE_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
+          value: "postgresql://{{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "chat") }}_app:$(CHAT_APP_DATABASE_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
         - name: CHAT_SESSION_ISSUER
           value: onlyoffice-apps-chat
         - name: CHAT_SESSION_AUDIENCE
@@ -182,7 +184,7 @@ spec:
         - name: CHAT_DOCSPACE_AUTO_PROVISION_PORTALS
           value: "true"
         - name: CHAT_ADMIN_DATABASE_URL
-          value: "postgresql://chat_admin:$(CHAT_ADMIN_DATABASE_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
+          value: "postgresql://{{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "chat") }}_admin:$(CHAT_ADMIN_DATABASE_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
         - name: CHAT_WS_ALLOWED_ORIGINS
           value: "*"
         - name: CHAT_WEB_BASE_PATH

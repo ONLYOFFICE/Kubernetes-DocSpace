@@ -614,6 +614,20 @@ Get the name of the secret with the password of the PostgreSQL user
 {{- end -}}
 
 {{/*
+Get the prefix of the PostgreSQL roles of Meet or Chat: <prefix>_app, <prefix>_admin, <prefix>_owner and others
+*/}}
+{{- define "docspace.postgresql.rolePrefix" -}}
+{{- $prefix := index .context.Values .service "rolePrefix" -}}
+{{- if not (regexMatch "^[a-z_][a-z0-9_]{0,50}$" $prefix) -}}
+    {{- fail (printf "%s.rolePrefix must have only lowercase letters, digits and underscores and must not start with a digit, for example docspace_com_%s" .service .service) -}}
+{{- end -}}
+{{- if eq .context.Values.meet.rolePrefix .context.Values.chat.rolePrefix -}}
+    {{- fail "meet.rolePrefix and chat.rolePrefix must be different" -}}
+{{- end -}}
+{{- $prefix -}}
+{{- end -}}
+
+{{/*
 Get the address of PostgreSQL for Meet and Chat: host:port
 */}}
 {{- define "docspace.postgresql.address" -}}

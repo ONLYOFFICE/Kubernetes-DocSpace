@@ -560,6 +560,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `meet.publicURL`                                         | The origin of the portal, for example `https://apps.example.com`. Required if `meet.enabled` is set to `true`    | `""`                 |
 | `meet.existingSecret`                                    | The name of an existing secret with the passwords and keys of Meet. Must contain the keys `MEET_GATE_APP_PASSWORD`, `MEET_GATE_ADMIN_PASSWORD`, `login.key`, `system.key` (RSA private keys in PEM) and `room-names.key` (64 hexadecimal digits). If not specified, a secret named `docspace-meet` with generated values will be created | `""`                 |
 | `meet.database`                                          | Name of the Meet database in PostgreSQL. In an external PostgreSQL the database must already exist               | `gate`               |
+| `meet.rolePrefix`                                        | Prefix of the Meet roles in PostgreSQL: `<prefix>_app`, `<prefix>_admin`, `<prefix>_owner` and others. Set different prefixes for the installations that share an external PostgreSQL. Must not change after the first installation | `gate` |
 | `meet.media.port`                                        | UDP port of the media. Must be open in the firewall                                                              | `10000`              |
 | `meet.media.advertiseIPs`                                | Comma-separated external addresses which browsers send the media to: those of the `meet-media` service or of the Gateway. Can be empty only with `meet.media.service.type=NodePort`, the address is found through STUN then | `""`                 |
 | `meet.media.allowEmptyAdvertiseIPs`                      | Do not require `meet.media.advertiseIPs`. For the first installation, while the external address is not known    | `false`              |
@@ -584,6 +585,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `chat.enabled`                                           | Enables Chat installation. See [Meet and Chat](#6-meet-and-chat-optional)                                        | `false`              |
 | `chat.existingSecret`                                    | The name of an existing secret with the passwords of Chat. Must contain the keys `CHAT_APP_DATABASE_PASSWORD`, `CHAT_ADMIN_DATABASE_PASSWORD` and `CHAT_ADMIN_TOKEN`. If not specified, a secret named `docspace-chat` with generated values will be created | `""`                 |
 | `chat.database`                                          | Name of the Chat database in PostgreSQL. In an external PostgreSQL the database must already exist               | `chat`               |
+| `chat.rolePrefix`                                        | Prefix of the Chat roles in PostgreSQL: `<prefix>_app`, `<prefix>_admin`, `<prefix>_owner` and others. Set different prefixes for the installations that share an external PostgreSQL. Must not change after the first installation | `chat` |
 | `chat.env.maxFileSizeMB`                                 | The largest size of an attached file in MiB                                                                      | `50`                 |
 | `chat.containerPorts.app`                                | Chat container port                                                                                              | `8080`               |
 | `chat.containerPorts.admin`                              | Chat container port of the control plane, for the requests of Meet Gate                                          | `8081`               |
@@ -600,7 +602,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `postgresql.enabled`                                     | Enables PostgreSQL installation. It is installed only if Meet or Chat is enabled. Set to `false` to use an external PostgreSQL | `true`               |
 | `postgresql.host`                                        | The IP address or the name of the external PostgreSQL host                                                       | `""`                 |
 | `postgresql.port`                                        | The external PostgreSQL server port number                                                                       | `5432`               |
-| `postgresql.user`                                        | Database user who creates the roles and applies the schemas of Meet and Chat. In an external PostgreSQL, use a superuser: with fewer rights the migrations are not tested | `postgres`           |
+| `postgresql.user`                                        | Database user who creates the roles and applies the schemas of Meet and Chat. In an external PostgreSQL, a role with `CREATEROLE` that owns the `meet.database` and `chat.database` databases is enough, a superuser is not needed | `postgres`           |
 | `postgresql.password`                                    | Password of the `postgresql.user`, only letters and digits. If not specified, it will be generated. Not used if `postgresql.existingSecret` is set | `""`                 |
 | `postgresql.existingSecret`                              | The name of an existing secret with the password of the `postgresql.user`. If not specified, a secret named `docspace-postgresql` will be created | `""`                 |
 | `postgresql.secretKeyName`                               | The name of the key that contains the password of the `postgresql.user`                                          | `POSTGRES_PASSWORD`  |
@@ -1222,20 +1224,37 @@ spec:
 Meet and Chat keep their data in one PostgreSQL, each in its own database. By default, the chart installs it together with the first of them. To use an external PostgreSQL, create the databases in it:
 
 ```sql
-CREATE DATABASE gate;
-CREATE DATABASE chat;
+CREATE ROLE apps LOGIN CREATEROLE PASSWORD '<PASSWORD>';
+CREATE DATABASE gate OWNER apps;
+CREATE DATABASE chat OWNER apps;
 ```
+
+The migrations of Meet and Chat run as this user (`postgresql.user`). It does not have to be a superuser.
 
 and set the parameters:
 
 ```bash
 --set postgresql.enabled=false \
 --set postgresql.host=<POSTGRESQL_HOST> \
+--set postgresql.user=apps \
 --set postgresql.existingSecret=<SECRET_NAME> \
 --set postgresql.secretKeyName=<KEY_NAME>
 ```
 
-The names of the roles (`gate_app`, `gate_admin`, `chat_app` and `chat_admin`) are fixed, so do not share an external PostgreSQL between several installations. With an external PostgreSQL, also set `meet.existingSecret` and `chat.existingSecret`, so that the passwords of these roles are not lost together with the release.
+The roles of Meet and Chat are common to the whole PostgreSQL server. If several installations share it, set different `meet.rolePrefix`, `chat.rolePrefix`, `meet.database` and `chat.database` for each of them before the first installation, otherwise one installation changes the passwords of the other. For example:
+
+```yaml
+meet:
+  rolePrefix: docspace_com_gate
+  database: docspace_com_gate
+chat:
+  rolePrefix: docspace_com_chat
+  database: docspace_com_chat
+```
+
+Do not change the prefixes after that: the migrations check the owner of the schema.
+
+With an external PostgreSQL, also set `meet.existingSecret` and `chat.existingSecret`, so that the passwords of these roles are not lost together with the release.
 
 > **Note:** When both Meet and Chat are disabled, the PostgreSQL installed by the chart, its data and the generated secrets are deleted. Disabling Chat also deletes the PVC with its files, unless it is set in `chat.persistence.existingClaim`.
 

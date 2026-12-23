@@ -5847,6 +5847,10 @@ meet:
   existingSecret: ""
   # meet.database Name of the Meet database in PostgreSQL, see `postgresql.*`. In an external PostgreSQL the database must already exist
   database: gate
+  # meet.rolePrefix Prefix of the Meet roles in PostgreSQL: `<prefix>_app`, `<prefix>_admin`, `<prefix>_owner` and others
+  # The roles are common to the whole server, so set different prefixes for the installations that share an external PostgreSQL
+  # Must not change after the first installation: the migration checks that the schema belongs to `<prefix>_owner`
+  rolePrefix: gate
   # The media of the meetings (sound, video and the shared screen) go from browsers to the Meet Pod over UDP, bypassing the Router and Ingress
   # They come through the `meet-media` service or, if `meet.media.gateway.enabled` is set to `true`, through the Gateway
   media:
@@ -5939,7 +5943,7 @@ meet:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-meet
     # meet.image.tag Meet container image tag
-    tag: 9570a1d616
+    tag: 8746cc4d51
     # meet.image.pullPolicy Meet container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Meet Pod
@@ -6200,6 +6204,10 @@ chat:
   existingSecret: ""
   # chat.database Name of the Chat database in PostgreSQL, see `postgresql.*`. In an external PostgreSQL the database must already exist
   database: chat
+  # chat.rolePrefix Prefix of the Chat roles in PostgreSQL: `<prefix>_app`, `<prefix>_admin`, `<prefix>_owner` and others
+  # The roles are common to the whole server, so set different prefixes for the installations that share an external PostgreSQL
+  # Must not change after the first installation: the migration checks that the schema belongs to `<prefix>_owner`
+  rolePrefix: chat
   env:
     # chat.env.maxFileSizeMB The largest size of an attached file in MiB
     maxFileSizeMB: 50
@@ -6259,7 +6267,7 @@ chat:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-chat
     # chat.image.tag Chat container image tag
-    tag: cdab779fec
+    tag: b2935a21e5
     # chat.image.pullPolicy Chat container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Chat Pod
@@ -6374,7 +6382,7 @@ postgresql:
   # Used if `postgresql.enabled` is set to `false`
   port: "5432"
   # postgresql.user Database user who creates the roles and applies the schemas of Meet and Chat
-  # In an external PostgreSQL, use a superuser: with fewer rights the migrations are not tested
+  # In an external PostgreSQL, a role with `CREATEROLE` that owns the `meet.database` and `chat.database` databases is enough, a superuser is not needed
   user: postgres
   # postgresql.password Password of the `postgresql.user`. It becomes a part of a URL, so use only letters and digits
   # If not specified, it will be generated. Not used if `postgresql.existingSecret` is set

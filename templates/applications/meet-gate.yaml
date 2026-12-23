@@ -94,7 +94,7 @@ spec:
       {{- toYaml . | nindent 6 }}
       {{- end }}
       # Creates the roles and applies pending changes of the schema. Restarts until the database accepts connections.
-      # Only this container gets the password of the PostgreSQL superuser
+      # Only this container gets the password of the `postgresql.user`
       - name: migrate
         image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
         imagePullPolicy: {{ .Values.meet.image.pullPolicy }}
@@ -119,6 +119,8 @@ spec:
             secretKeyRef:
               name: {{ template "docspace.meet.secretName" . }}
               key: MEET_GATE_ADMIN_PASSWORD
+        - name: MEET_GATE_ROLE_PREFIX
+          value: {{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "meet") }}
         - name: MEET_GATE_MIGRATE_DATABASE_URL
           value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
       # The public keys are derived from the private keys of the Secret. The gate runs as UID 1000 and reads the keys as this user
@@ -185,9 +187,9 @@ spec:
               name: {{ template "docspace.meet.secretName" . }}
               key: MEET_GATE_ADMIN_PASSWORD
         - name: MEET_GATE_DATABASE_URL
-          value: "postgresql://gate_app:$(MEET_GATE_APP_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
+          value: "postgresql://{{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "meet") }}_app:$(MEET_GATE_APP_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
         - name: MEET_GATE_ADMIN_DATABASE_URL
-          value: "postgresql://gate_admin:$(MEET_GATE_ADMIN_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
+          value: "postgresql://{{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "meet") }}_admin:$(MEET_GATE_ADMIN_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
         # A portal registers itself on its first use
         - name: MEET_GATE_AUTO_PROVISION
           value: "true"
