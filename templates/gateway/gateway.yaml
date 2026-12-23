@@ -66,6 +66,14 @@ spec:
         namespaces:
           from: Same
   {{- end }}
+  {{- if and .Values.meet.enabled .Values.meet.media.gateway.enabled (not .Values.meet.media.gateway.parentRefs) }}
+    - name: meet-media
+      port: {{ .Values.meet.media.port }}
+      protocol: UDP
+      allowedRoutes:
+        namespaces:
+          from: Same
+  {{- end }}
   {{- with .Values.gateway.listeners.custom }}
   {{- toYaml . | nindent 4 }}
   {{- end }}

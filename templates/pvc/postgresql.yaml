@@ -1,0 +1,25 @@
+{{- if and (eq (include "docspace.postgresql.create" .) "true") (not .Values.postgresql.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: docspace-postgresql
+  namespace: {{ include "docspace.namespace" . | quote }}
+  {{- if .Values.commonLabels }}
+  labels:
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+  {{- end }}
+  {{- if or .Values.commonAnnotations .Values.postgresql.persistence.annotations }}
+  {{- $dictValue := default .Values.commonAnnotations .Values.postgresql.persistence.annotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  storageClassName: {{ .Values.postgresql.persistence.storageClass }}
+  accessModes:
+  {{- range .Values.postgresql.persistence.accessModes }}
+  - {{ . }}
+  {{- end }}
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: {{ .Values.postgresql.persistence.size }}
+{{- end }}

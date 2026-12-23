@@ -261,6 +261,12 @@ connections:
   aiMCPHost: ai-mcp
   # connections.aiChatHost The name of the ONLYOFFICE Apps AI Chat service
   aiChatHost: ai-chat
+  # connections.meetHost The name of the ONLYOFFICE Apps Meet service
+  meetHost: meet
+  # connections.meetGateHost The name of the ONLYOFFICE Apps Meet Gate service
+  meetGateHost: meet-gate
+  # connections.chatHost The name of the ONLYOFFICE Apps Chat service
+  chatHost: chat
   # connections.documentServerHost The name of the Document Server service
   # Used when installing a local Document Server (by default `docs.enabled=true`)
   # If you want to install ONLYOFFICE Apps without Document Server then specify an empty value
@@ -281,6 +287,13 @@ connections:
     # Must contain the `APP_CORE_MACHINEKEY` key
     # If not specified, a secret will be created with the value set in `connections.appCoreMachinekey.secretKey`
     existingSecret: ""
+  # connections.appDeploymentID The ID (UUID) by which Meet and Chat know the portals of this installation
+  # If not specified, it is made of the release name and the namespace
+  # Must not change: with another ID the portals get new, empty meetings and chats
+  appDeploymentID: ""
+  # connections.clusterDomain The DNS domain of the Kubernetes cluster
+  # The meeting server of Meet uses it for the full name of the Meet Gate service
+  clusterDomain: cluster.local
   # connections.countWorkerConnections Defines the nginx config worker_connections directive for routing (Router) service
   # ref: https://nginx.org/en/docs/ngx_core_module.html#worker_connections
   countWorkerConnections: "1024"
@@ -5816,6 +5829,691 @@ aiChat:
   # If not set, `connections.mysqlUser` will be used
   # If set to, it takes priority over the `connections.mysqlUser`
   mysqlUser: ""
+
+# ONLYOFFICE Apps Meet application parameters
+# The meetings of each portal under `/meet/` of its host. It runs as a single replica
+#
+meet:
+  # meet.enabled Enables Meet installation
+  # Needs a Router image that includes `/etc/nginx/includes/services`, and a portal opened via HTTPS: browsers give no camera and microphone without it
+  enabled: false
+  # meet.publicURL The origin of the portal, for example `https://apps.example.com`
+  # Required if `meet.enabled` is set to `true`
+  publicURL: ""
+  # meet.existingSecret The name of an existing secret with the passwords and keys of Meet
+  # Must contain the keys `MEET_GATE_APP_PASSWORD`, `MEET_GATE_ADMIN_PASSWORD`, `login.key`, `system.key` (RSA private keys in PEM) and `room-names.key` (64 hexadecimal digits)
+  # If not specified, a secret named `docspace-meet` with generated values will be created, the values are kept during upgrades
+  # Specify it if the chart is rendered without access to the cluster (`helm template`, Argo CD), otherwise the values change at every rendering
+  existingSecret: ""
+  # meet.database Name of the Meet database in PostgreSQL, see `postgresql.*`. In an external PostgreSQL the database must already exist
+  database: gate
+  # The media of the meetings (sound, video and the shared screen) go from browsers to the Meet Pod over UDP, bypassing the Router and Ingress
+  # They come through the `meet-media` service or, if `meet.media.gateway.enabled` is set to `true`, through the Gateway
+  media:
+    # meet.media.port UDP port of the media. Must be open in the firewall
+    # Browsers use the same port number that the bridge listens on
+    port: 10000
+    # meet.media.advertiseIPs Comma-separated external addresses which browsers send the media to: those of the `meet-media` service or of the Gateway
+    # Can be empty only if `meet.media.service.type` is set to `NodePort`, the public address of the node is found through STUN then
+    advertiseIPs: ""
+    # meet.media.allowEmptyAdvertiseIPs Do not require `meet.media.advertiseIPs`
+    # For the first installation, while the external address is not known. Until the address is set, the meetings may have no sound and video
+    allowEmptyAdvertiseIPs: false
+    service:
+      # meet.media.service.existing The name of an existing service for the media. If not set, a service named `meet-media` will be created
+      # The service must send the UDP port `meet.media.port` to the same port of the Pods with the `app: meet` label
+      # If set, the other `meet.media.service.*` parameters do not configure it
+      existing: ""
+      # meet.media.service.annotations Map of annotations to add to the `meet-media` service
+      annotations: {}
+      # meet.media.service.type Type of the `meet-media` service
+      # With `NodePort`, the `meet.media.port` must be in the NodePort range of the cluster
+      # Not used if `meet.media.gateway.enabled` is set to `true`, the type is `ClusterIP` then
+      type: LoadBalancer
+      healthCheck:
+        # meet.media.service.healthCheck.enabled Add the TCP port `meet.containerPorts.app` to the `meet-media` service
+        # Only for load balancers that check the health through a TCP port of the service itself. Opens the web server of Meet to the clients of the load balancer, bypassing the Router
+        enabled: false
+    gateway:
+      # meet.media.gateway.enabled Enable the creation of a UDPRoute and a UDP listener of the Gateway for the media
+      # Used if `gateway.enabled` is set to `true`. Requires Gateway API v1.6+ and a controller that supports UDPRoute `v1`
+      enabled: false
+      # meet.media.gateway.parentRefs An array of parentRefs with the UDP listener of an external Gateway
+      # Required if `gateway.external.parentRefs` is set. The chart adds no listener then
+      parentRefs: []
+  env:
+    # meet.env.maxParticipants The largest number of participants of a meeting
+    maxParticipants: "500"
+  # meet.annotations Defines annotations that will be additionally added to Meet deploy
+  # If set to, it takes priority over the `commonAnnotations`
+  # You can also use `tpl` as the value for the key
+  annotations: {}
+  # Update strategy used to replace old Pod by new ones
+  updateStrategy:
+    # meet.updateStrategy.type Meet update strategy type
+    # Allowed values: `RollingUpdate` or `OnDelete`
+    type: RollingUpdate
+  # meet.podAnnotations Map of annotations to add to the Meet pod
+  podAnnotations: {}
+  # Configure a Security Context for the Meet Pod
+  # The common `podSecurityContext` does not apply to Meet
+  podSecurityContext:
+    # meet.podSecurityContext.enabled Enable security context for the Meet pod
+    enabled: false
+    # meet.podSecurityContext.fsGroup Defines the Group ID to which the owner and permissions for all files in volumes are changed when mounted in the Meet Pod
+    fsGroup: 1000
+  # meet.customPodAntiAffinity Prohibiting the scheduling of Meet Pod relative to other Pods containing the specified labels on the same node
+  customPodAntiAffinity: {}
+  # meet.podAffinity Pod affinity rules for Meet Pod scheduling by nodes relative to other Pods
+  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
+  podAffinity: {}
+  # meet.nodeAffinity Node affinity rules for Meet Pod scheduling by nodes
+  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
+  nodeAffinity: {}
+  # meet.nodeSelector Node labels for Meet pod assignment
+  # If set to, it takes priority over the `nodeSelector`
+  nodeSelector: {}
+  # meet.tolerations Tolerations for Meet pod assignment
+  # If set to, it takes priority over the `tolerations`
+  tolerations: []
+  initContainers:
+    # Copies the configuration of the chart to the configuration directory of Meet
+    prepareConfig:
+      # meet.initContainers.prepareConfig.resources.requests The requested resources for the prepare-config container
+      # meet.initContainers.prepareConfig.resources.limits The resources limits for the prepare-config container
+      resources:
+        requests:
+          memory: "64Mi"
+          cpu: "50m"
+        limits:
+          memory: "256Mi"
+          cpu: "500m"
+    # meet.initContainers.custom Custom Meet initContainers parameters
+    # Additional containers that run before Meet container in a Pod
+    custom: []
+  # Meet container image parameters
+  image:
+    # meet.image.registry Meet container image registry
+    registry: ""
+    # meet.image.repository Meet container image repository
+    # The `images.repoPrefix` and `images.tag` do not apply to it
+    repository: onlyoffice/4testing-meet
+    # meet.image.tag Meet container image tag
+    tag: eb7187a27d
+    # meet.image.pullPolicy Meet container image pull policy
+    pullPolicy: IfNotPresent
+  # Configure a Security Context for the container in Meet Pod
+  # The common `containerSecurityContext` does not apply to Meet
+  containerSecurityContext:
+    # meet.containerSecurityContext.enabled Enable security context for the container in Meet pod
+    enabled: false
+    # meet.containerSecurityContext.runAsUser User ID for the Meet container
+    runAsUser: 1000
+    # meet.containerSecurityContext.runAsGroup Group ID for the Meet container
+    runAsGroup: 1000
+    # meet.containerSecurityContext.runAsNonRoot Require that the container will run with a user with UID other than 0
+    runAsNonRoot: true
+    # meet.containerSecurityContext.allowPrivilegeEscalation Controls whether a process can gain more privileges than its parent process
+    allowPrivilegeEscalation: false
+    # meet.containerSecurityContext.seLinuxOptions Defines SELinux labels for the Meet container
+    seLinuxOptions: {}
+    # meet.containerSecurityContext.seccompProfile Defines the Seccomp profile for the Meet container
+    seccompProfile:
+      type: RuntimeDefault
+    # meet.containerSecurityContext.capabilities Defines the privileges granted to the process
+    capabilities:
+      drop: ["ALL"]
+  containerPorts:
+    # meet.containerPorts.app Meet web server container port
+    app: 8000
+    # meet.containerPorts.signal Meet signalling server container port
+    signal: 5280
+  # Probe used for the Meet container: startup, readiness and liveness probes
+  # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+  # The parameters below are used only when `meet.startupProbe.enabled=true`
+  startupProbe:
+    # meet.startupProbe.enabled Enable startupProbe for Meet container
+    enabled: true
+    tcpSocket:
+      port: 8000
+    # meet.startupProbe.failureThreshold Failure threshold for startupProbe
+    failureThreshold: 30
+    # meet.startupProbe.periodSeconds Period seconds for startupProbe
+    periodSeconds: 10
+    # meet.startupProbe.timeoutSeconds Timeout seconds for startupProbe
+    timeoutSeconds: 6
+  # The parameters below are used only when `meet.readinessProbe.enabled=true`
+  readinessProbe:
+    # meet.readinessProbe.enabled Enable readinessProbe for Meet container
+    enabled: true
+    tcpSocket:
+      port: 8000
+    # meet.readinessProbe.failureThreshold Failure threshold for readinessProbe
+    failureThreshold: 2
+    # meet.readinessProbe.periodSeconds Period seconds for readinessProbe
+    periodSeconds: 20
+    # meet.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
+    timeoutSeconds: 6
+  # The parameters below are used only when `meet.livenessProbe.enabled=true`
+  livenessProbe:
+    # meet.livenessProbe.enabled Enable livenessProbe for Meet container
+    enabled: true
+    tcpSocket:
+      port: 8000
+    # meet.livenessProbe.failureThreshold Failure threshold for livenessProbe
+    failureThreshold: 3
+    # meet.livenessProbe.periodSeconds Period seconds for livenessProbe
+    periodSeconds: 20
+    # meet.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
+    timeoutSeconds: 6
+  # meet.resources.requests The requested resources for the Meet container
+  # meet.resources.limits The resources limits for the Meet container
+  resources:
+    requests:
+      memory: "1Gi"
+      cpu: "500m"
+    limits:
+      memory: "4Gi"
+      cpu: "4000m"
+  # meet.lifecycleHooks Defines the Meet container lifecycle hooks
+  # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+  lifecycleHooks: {}
+  ## meet.extraEnvVars An array with extra env variables for the Meet container
+  extraEnvVars: []
+  ## meet.extraVolumes An array with extra volumes for the Meet container
+  extraVolumes: []
+  ## meet.extraVolumeMounts An array with extra volume mounts for the Meet container
+  extraVolumeMounts: []
+  # Meet Gate signs the people of a portal in to its meetings with their portal session. It uses the image of Meet
+  gate:
+    # meet.gate.annotations Defines annotations that will be additionally added to Meet Gate deploy
+    # If set to, it takes priority over the `commonAnnotations`
+    # You can also use `tpl` as the value for the key
+    annotations: {}
+    # Update strategy used to replace old Pod by new ones
+    updateStrategy:
+      # meet.gate.updateStrategy.type Meet Gate update strategy type
+      # Allowed values: `RollingUpdate` or `OnDelete`
+      type: RollingUpdate
+    # meet.gate.podAnnotations Map of annotations to add to the Meet Gate pod
+    podAnnotations: {}
+    # Configure a Security Context for the Meet Gate Pod
+    # The common `podSecurityContext` does not apply to Meet Gate
+    podSecurityContext:
+      # meet.gate.podSecurityContext.enabled Enable security context for the Meet Gate pod
+      enabled: false
+      # meet.gate.podSecurityContext.fsGroup Defines the Group ID to which the owner and permissions for all files in volumes are changed when mounted in the Meet Gate Pod
+      fsGroup: 1000
+    # meet.gate.customPodAntiAffinity Prohibiting the scheduling of Meet Gate Pod relative to other Pods containing the specified labels on the same node
+    customPodAntiAffinity: {}
+    # meet.gate.podAffinity Pod affinity rules for Meet Gate Pod scheduling by nodes relative to other Pods
+    # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
+    podAffinity: {}
+    # meet.gate.nodeAffinity Node affinity rules for Meet Gate Pod scheduling by nodes
+    # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
+    nodeAffinity: {}
+    # meet.gate.nodeSelector Node labels for Meet Gate pod assignment
+    # If set to, it takes priority over the `nodeSelector`
+    nodeSelector: {}
+    # meet.gate.tolerations Tolerations for Meet Gate pod assignment
+    # If set to, it takes priority over the `tolerations`
+    tolerations: []
+    initContainers:
+      # Prepares the signing keys of the secret for Meet Gate
+      prepareKeys:
+        containerSecurityContext:
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.enabled Enable security context for the prepare-keys initContainer
+          enabled: true
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.runAsUser User ID for the prepare-keys container
+          runAsUser: 1000
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.runAsGroup Group ID for the prepare-keys container
+          runAsGroup: 1000
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.runAsNonRoot Require that the container will run with a user with UID other than 0
+          runAsNonRoot: true
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.allowPrivilegeEscalation Controls whether a process can gain more privileges than its parent process
+          allowPrivilegeEscalation: false
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.seLinuxOptions Defines SELinux labels for the prepare-keys container
+          seLinuxOptions: {}
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.seccompProfile Defines the Seccomp profile for the prepare-keys container
+          seccompProfile:
+            type: RuntimeDefault
+          # meet.gate.initContainers.prepareKeys.containerSecurityContext.capabilities Defines the privileges granted to the process
+          capabilities:
+            drop: ["ALL"]
+        # meet.gate.initContainers.prepareKeys.resources.requests The requested resources for the prepare-keys container
+        # meet.gate.initContainers.prepareKeys.resources.limits The resources limits for the prepare-keys container
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "256Mi"
+            cpu: "500m"
+      # meet.gate.initContainers.custom Custom Meet Gate initContainers parameters
+      # Additional containers that run before Meet Gate container in a Pod
+      custom: []
+    # Configure a Security Context for the container in Meet Gate Pod
+    # The common `containerSecurityContext` does not apply to Meet Gate
+    containerSecurityContext:
+      # meet.gate.containerSecurityContext.enabled Enable security context for the container in Meet Gate pod
+      enabled: false
+      # meet.gate.containerSecurityContext.runAsUser User ID for the Meet Gate container
+      runAsUser: 1000
+      # meet.gate.containerSecurityContext.runAsGroup Group ID for the Meet Gate container
+      runAsGroup: 1000
+      # meet.gate.containerSecurityContext.runAsNonRoot Require that the container will run with a user with UID other than 0
+      runAsNonRoot: true
+      # meet.gate.containerSecurityContext.allowPrivilegeEscalation Controls whether a process can gain more privileges than its parent process
+      allowPrivilegeEscalation: false
+      # meet.gate.containerSecurityContext.seLinuxOptions Defines SELinux labels for the Meet Gate container
+      seLinuxOptions: {}
+      # meet.gate.containerSecurityContext.seccompProfile Defines the Seccomp profile for the Meet Gate container
+      seccompProfile:
+        type: RuntimeDefault
+      # meet.gate.containerSecurityContext.capabilities Defines the privileges granted to the process
+      capabilities:
+        drop: ["ALL"]
+    containerPorts:
+      # meet.gate.containerPorts.app Meet Gate container port
+      app: 8100
+      # meet.gate.containerPorts.internal Meet Gate container port for the requests of the meeting server
+      internal: 8101
+    # Probe used for the Meet Gate container: startup, readiness and liveness probes
+    # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+    # The parameters below are used only when `meet.gate.startupProbe.enabled=true`
+    startupProbe:
+      # meet.gate.startupProbe.enabled Enable startupProbe for Meet Gate container
+      enabled: true
+      tcpSocket:
+        port: 8100
+      # meet.gate.startupProbe.failureThreshold Failure threshold for startupProbe
+      failureThreshold: 30
+      # meet.gate.startupProbe.periodSeconds Period seconds for startupProbe
+      periodSeconds: 10
+      # meet.gate.startupProbe.timeoutSeconds Timeout seconds for startupProbe
+      timeoutSeconds: 6
+    # The parameters below are used only when `meet.gate.readinessProbe.enabled=true`
+    readinessProbe:
+      # meet.gate.readinessProbe.enabled Enable readinessProbe for Meet Gate container
+      enabled: true
+      tcpSocket:
+        port: 8100
+      # meet.gate.readinessProbe.failureThreshold Failure threshold for readinessProbe
+      failureThreshold: 2
+      # meet.gate.readinessProbe.periodSeconds Period seconds for readinessProbe
+      periodSeconds: 20
+      # meet.gate.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
+      timeoutSeconds: 6
+    # The parameters below are used only when `meet.gate.livenessProbe.enabled=true`
+    livenessProbe:
+      # meet.gate.livenessProbe.enabled Enable livenessProbe for Meet Gate container
+      enabled: true
+      tcpSocket:
+        port: 8100
+      # meet.gate.livenessProbe.failureThreshold Failure threshold for livenessProbe
+      failureThreshold: 3
+      # meet.gate.livenessProbe.periodSeconds Period seconds for livenessProbe
+      periodSeconds: 20
+      # meet.gate.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
+      timeoutSeconds: 6
+    # meet.gate.resources.requests The requested resources for the Meet Gate container
+    # meet.gate.resources.limits The resources limits for the Meet Gate container
+    resources:
+      requests:
+        memory: "128Mi"
+        cpu: "100m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    # meet.gate.lifecycleHooks Defines the Meet Gate container lifecycle hooks
+    # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+    lifecycleHooks: {}
+    ## meet.gate.extraEnvVars An array with extra env variables for the Meet Gate container
+    extraEnvVars: []
+    ## meet.gate.extraVolumes An array with extra volumes for the Meet Gate container
+    extraVolumes: []
+    ## meet.gate.extraVolumeMounts An array with extra volume mounts for the Meet Gate container
+    extraVolumeMounts: []
+
+# ONLYOFFICE Apps Chat application parameters
+# The team chat of each portal under `/chat/` of its host. It runs as a single replica
+#
+chat:
+  # chat.enabled Enables Chat installation
+  # Needs a Router image that includes `/etc/nginx/includes/services`
+  enabled: false
+  # chat.existingSecret The name of an existing secret with the passwords of Chat
+  # Must contain the keys `CHAT_APP_DATABASE_PASSWORD`, `CHAT_ADMIN_DATABASE_PASSWORD` and `CHAT_ADMIN_TOKEN`
+  # If not specified, a secret named `docspace-chat` with generated values will be created, the values are kept during upgrades
+  # Specify it if the chart is rendered without access to the cluster (`helm template`, Argo CD), otherwise the values change at every rendering
+  existingSecret: ""
+  # chat.database Name of the Chat database in PostgreSQL, see `postgresql.*`. In an external PostgreSQL the database must already exist
+  database: chat
+  env:
+    # chat.env.maxFileSizeMB The largest size of an attached file in MiB
+    maxFileSizeMB: 50
+  # chat.annotations Defines annotations that will be additionally added to Chat deploy
+  # If set to, it takes priority over the `commonAnnotations`
+  # You can also use `tpl` as the value for the key
+  annotations: {}
+  # Update strategy used to replace old Pod by new ones
+  updateStrategy:
+    # chat.updateStrategy.type Chat update strategy type
+    # Allowed values: `RollingUpdate` or `OnDelete`
+    type: RollingUpdate
+  # chat.podAnnotations Map of annotations to add to the Chat pod
+  podAnnotations: {}
+  # Configure a Security Context for the Chat Pod
+  # The common `podSecurityContext` does not apply to Chat
+  podSecurityContext:
+    # chat.podSecurityContext.enabled Enable security context for the Chat pod
+    # Chat runs as UID 65532, the group lets it write to the volume with files
+    enabled: true
+    # chat.podSecurityContext.fsGroup Defines the Group ID to which the owner and permissions for all files in volumes are changed when mounted in the Chat Pod
+    fsGroup: 65532
+  # chat.customPodAntiAffinity Prohibiting the scheduling of Chat Pod relative to other Pods containing the specified labels on the same node
+  customPodAntiAffinity: {}
+  # chat.podAffinity Pod affinity rules for Chat Pod scheduling by nodes relative to other Pods
+  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
+  podAffinity: {}
+  # chat.nodeAffinity Node affinity rules for Chat Pod scheduling by nodes
+  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
+  nodeAffinity: {}
+  # chat.nodeSelector Node labels for Chat pod assignment
+  # If set to, it takes priority over the `nodeSelector`
+  nodeSelector: {}
+  # chat.tolerations Tolerations for Chat pod assignment
+  # If set to, it takes priority over the `tolerations`
+  tolerations: []
+  initContainers:
+    # Creates the database roles and applies the schema
+    migrate:
+      # chat.initContainers.migrate.resources.requests The requested resources for the migrate container
+      # chat.initContainers.migrate.resources.limits The resources limits for the migrate container
+      resources:
+        requests:
+          memory: "64Mi"
+          cpu: "50m"
+        limits:
+          memory: "512Mi"
+          cpu: "500m"
+    # chat.initContainers.custom Custom Chat initContainers parameters
+    # Additional containers that run before Chat container in a Pod
+    custom: []
+  # Chat container image parameters
+  image:
+    # chat.image.registry Chat container image registry
+    registry: ""
+    # chat.image.repository Chat container image repository
+    # The `images.repoPrefix` and `images.tag` do not apply to it
+    repository: onlyoffice/4testing-chat
+    # chat.image.tag Chat container image tag
+    tag: a61729b200
+    # chat.image.pullPolicy Chat container image pull policy
+    pullPolicy: IfNotPresent
+  # Configure a Security Context for the container in Chat Pod
+  # The common `containerSecurityContext` does not apply to Chat
+  containerSecurityContext:
+    # chat.containerSecurityContext.enabled Enable security context for the container in Chat pod
+    enabled: false
+    # chat.containerSecurityContext.runAsUser User ID for the Chat container
+    runAsUser: 65532
+    # chat.containerSecurityContext.runAsGroup Group ID for the Chat container
+    runAsGroup: 65532
+    # chat.containerSecurityContext.runAsNonRoot Require that the container will run with a user with UID other than 0
+    runAsNonRoot: true
+    # chat.containerSecurityContext.allowPrivilegeEscalation Controls whether a process can gain more privileges than its parent process
+    allowPrivilegeEscalation: false
+    # chat.containerSecurityContext.seLinuxOptions Defines SELinux labels for the Chat container
+    seLinuxOptions: {}
+    # chat.containerSecurityContext.seccompProfile Defines the Seccomp profile for the Chat container
+    seccompProfile:
+      type: RuntimeDefault
+    # chat.containerSecurityContext.capabilities Defines the privileges granted to the process
+    capabilities:
+      drop: ["ALL"]
+  containerPorts:
+    # chat.containerPorts.app Chat container port
+    app: 8080
+    # chat.containerPorts.admin Chat container port of the control plane, Meet Gate sends the invitations to meetings through it
+    admin: 8081
+  # Probe used for the Chat container: startup, readiness and liveness probes
+  # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+  # The parameters below are used only when `chat.startupProbe.enabled=true`
+  startupProbe:
+    # chat.startupProbe.enabled Enable startupProbe for Chat container
+    enabled: true
+    exec:
+      command: ["/usr/local/bin/onlyoffice-chat-server", "healthcheck"]
+    # chat.startupProbe.failureThreshold Failure threshold for startupProbe
+    failureThreshold: 30
+    # chat.startupProbe.periodSeconds Period seconds for startupProbe
+    periodSeconds: 10
+    # chat.startupProbe.timeoutSeconds Timeout seconds for startupProbe
+    timeoutSeconds: 6
+  # The parameters below are used only when `chat.readinessProbe.enabled=true`
+  readinessProbe:
+    # chat.readinessProbe.enabled Enable readinessProbe for Chat container
+    enabled: true
+    exec:
+      command: ["/usr/local/bin/onlyoffice-chat-server", "healthcheck"]
+    # chat.readinessProbe.failureThreshold Failure threshold for readinessProbe
+    failureThreshold: 2
+    # chat.readinessProbe.periodSeconds Period seconds for readinessProbe
+    periodSeconds: 20
+    # chat.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
+    timeoutSeconds: 6
+  # The parameters below are used only when `chat.livenessProbe.enabled=true`
+  livenessProbe:
+    # chat.livenessProbe.enabled Enable livenessProbe for Chat container
+    enabled: true
+    exec:
+      command: ["/usr/local/bin/onlyoffice-chat-server", "healthcheck"]
+    # chat.livenessProbe.failureThreshold Failure threshold for livenessProbe
+    failureThreshold: 3
+    # chat.livenessProbe.periodSeconds Period seconds for livenessProbe
+    periodSeconds: 20
+    # chat.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
+    timeoutSeconds: 6
+  # chat.resources.requests The requested resources for the Chat container
+  # chat.resources.limits The resources limits for the Chat container
+  resources:
+    requests:
+      memory: "128Mi"
+      cpu: "100m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  # chat.lifecycleHooks Defines the Chat container lifecycle hooks
+  # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+  lifecycleHooks: {}
+  ## chat.extraEnvVars An array with extra env variables for the Chat container
+  extraEnvVars: []
+  ## chat.extraVolumes An array with extra volumes for the Chat container
+  extraVolumes: []
+  ## chat.extraVolumeMounts An array with extra volume mounts for the Chat container
+  extraVolumeMounts: []
+  persistence:
+    # chat.persistence.existingClaim The name of the existing PVC for storing the files attached in Chat
+    # If not specified, a PVC will be created
+    existingClaim: ""
+    # chat.persistence.annotations Defines annotations that will be additionally added to Chat PVC
+    # If set to, it takes priority over the `commonAnnotations`
+    # You can also use `tpl` as the value for the key
+    annotations: {}
+    # chat.persistence.storageClass PVC Storage Class for Chat volume
+    storageClass: "nfs"
+    # chat.persistence.accessModes Chat Persistent Volume access modes
+    accessModes:
+      - ReadWriteOnce
+    # chat.persistence.size PVC Storage Request for Chat volume
+    size: 10Gi
+
+# PostgreSQL parameters for Meet and Chat
+# Installed if Meet or Chat is enabled. Both use this server, each with its own database. The portal and ONLYOFFICE Docs do not use it
+#
+postgresql:
+  # postgresql.enabled Enables PostgreSQL installation
+  # Set to `false` to use an external PostgreSQL
+  enabled: true
+  # postgresql.host The IP address or the name of the external PostgreSQL host
+  # Used if `postgresql.enabled` is set to `false`
+  host: ""
+  # postgresql.port The external PostgreSQL server port number
+  # Used if `postgresql.enabled` is set to `false`
+  port: "5432"
+  # postgresql.user Database user who creates the roles and applies the schemas of Meet and Chat
+  # In an external PostgreSQL, use a superuser: with fewer rights the migrations are not tested
+  user: postgres
+  # postgresql.password Password of the `postgresql.user`. It becomes a part of a URL, so use only letters and digits
+  # If not specified, it will be generated. Not used if `postgresql.existingSecret` is set
+  password: ""
+  # postgresql.existingSecret The name of an existing secret with the password of the `postgresql.user`
+  # Must contain the key specified in `postgresql.secretKeyName`
+  # If not specified, a secret named `docspace-postgresql` will be created, the generated password is kept during upgrades
+  # Specify it if the chart is rendered without access to the cluster (`helm template`, Argo CD), otherwise the password changes at every rendering
+  existingSecret: ""
+  # postgresql.secretKeyName The name of the key that contains the password of the `postgresql.user`
+  secretKeyName: POSTGRES_PASSWORD
+  # postgresql.annotations Defines annotations that will be additionally added to PostgreSQL deploy
+  # If set to, it takes priority over the `commonAnnotations`
+  # You can also use `tpl` as the value for the key
+  annotations: {}
+  # Update strategy used to replace old Pod by new ones
+  updateStrategy:
+    # postgresql.updateStrategy.type PostgreSQL update strategy type
+    # Allowed values: `RollingUpdate` or `OnDelete`
+    type: RollingUpdate
+  # postgresql.podAnnotations Map of annotations to add to the PostgreSQL pod
+  # The `podAnnotations` are not inherited to avoid restarting PostgreSQL on every upgrade
+  podAnnotations: {}
+  # Configure a Security Context for the PostgreSQL Pod
+  # The common `podSecurityContext` does not apply to PostgreSQL
+  podSecurityContext:
+    # postgresql.podSecurityContext.enabled Enable security context for the PostgreSQL pod
+    enabled: false
+    # postgresql.podSecurityContext.fsGroup Defines the Group ID to which the owner and permissions for all files in volumes are changed when mounted in the PostgreSQL Pod
+    fsGroup: 70
+  # postgresql.customPodAntiAffinity Prohibiting the scheduling of PostgreSQL Pod relative to other Pods containing the specified labels on the same node
+  customPodAntiAffinity: {}
+  # postgresql.podAffinity Pod affinity rules for PostgreSQL Pod scheduling by nodes relative to other Pods
+  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
+  podAffinity: {}
+  # postgresql.nodeAffinity Node affinity rules for PostgreSQL Pod scheduling by nodes
+  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
+  nodeAffinity: {}
+  # postgresql.nodeSelector Node labels for PostgreSQL pod assignment
+  # If set to, it takes priority over the `nodeSelector`
+  nodeSelector: {}
+  # postgresql.tolerations Tolerations for PostgreSQL pod assignment
+  # If set to, it takes priority over the `tolerations`
+  tolerations: []
+  initContainers:
+    # postgresql.initContainers.custom Custom PostgreSQL initContainers parameters
+    # Additional containers that run before PostgreSQL container in a Pod
+    custom: []
+  # PostgreSQL container image parameters
+  image:
+    # postgresql.image.registry PostgreSQL container image registry
+    registry: ""
+    # postgresql.image.repository PostgreSQL container image repository
+    repository: postgres
+    # postgresql.image.tag PostgreSQL container image tag
+    tag: 16-alpine
+    # postgresql.image.pullPolicy PostgreSQL container image pull policy
+    pullPolicy: IfNotPresent
+  # Configure a Security Context for the container in PostgreSQL Pod
+  # The common `containerSecurityContext` does not apply to PostgreSQL
+  containerSecurityContext:
+    # postgresql.containerSecurityContext.enabled Enable security context for the container in PostgreSQL pod
+    enabled: false
+    # postgresql.containerSecurityContext.runAsUser User ID for the PostgreSQL container
+    runAsUser: 70
+    # postgresql.containerSecurityContext.runAsGroup Group ID for the PostgreSQL container
+    runAsGroup: 70
+    # postgresql.containerSecurityContext.runAsNonRoot Require that the container will run with a user with UID other than 0
+    runAsNonRoot: true
+    # postgresql.containerSecurityContext.allowPrivilegeEscalation Controls whether a process can gain more privileges than its parent process
+    allowPrivilegeEscalation: false
+    # postgresql.containerSecurityContext.seLinuxOptions Defines SELinux labels for the PostgreSQL container
+    seLinuxOptions: {}
+    # postgresql.containerSecurityContext.seccompProfile Defines the Seccomp profile for the PostgreSQL container
+    seccompProfile:
+      type: RuntimeDefault
+    # postgresql.containerSecurityContext.capabilities Defines the privileges granted to the process
+    capabilities:
+      drop: ["ALL"]
+  # Probe used for the PostgreSQL container: startup, readiness and liveness probes
+  # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+  # The parameters below are used only when `postgresql.startupProbe.enabled=true`
+  startupProbe:
+    # postgresql.startupProbe.enabled Enable startupProbe for PostgreSQL container
+    enabled: true
+    exec:
+      command: ["pg_isready", "-h", "127.0.0.1"]
+    # postgresql.startupProbe.failureThreshold Failure threshold for startupProbe
+    failureThreshold: 30
+    # postgresql.startupProbe.periodSeconds Period seconds for startupProbe
+    periodSeconds: 10
+    # postgresql.startupProbe.timeoutSeconds Timeout seconds for startupProbe
+    timeoutSeconds: 6
+  # The parameters below are used only when `postgresql.readinessProbe.enabled=true`
+  readinessProbe:
+    # postgresql.readinessProbe.enabled Enable readinessProbe for PostgreSQL container
+    enabled: true
+    exec:
+      command: ["pg_isready", "-h", "127.0.0.1"]
+    # postgresql.readinessProbe.failureThreshold Failure threshold for readinessProbe
+    failureThreshold: 2
+    # postgresql.readinessProbe.periodSeconds Period seconds for readinessProbe
+    periodSeconds: 20
+    # postgresql.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
+    timeoutSeconds: 6
+  # The parameters below are used only when `postgresql.livenessProbe.enabled=true`
+  livenessProbe:
+    # postgresql.livenessProbe.enabled Enable livenessProbe for PostgreSQL container
+    enabled: true
+    exec:
+      command: ["pg_isready", "-h", "127.0.0.1"]
+    # postgresql.livenessProbe.failureThreshold Failure threshold for livenessProbe
+    failureThreshold: 3
+    # postgresql.livenessProbe.periodSeconds Period seconds for livenessProbe
+    periodSeconds: 20
+    # postgresql.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
+    timeoutSeconds: 6
+  # postgresql.resources.requests The requested resources for the PostgreSQL container
+  # postgresql.resources.limits The resources limits for the PostgreSQL container
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "100m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  # postgresql.lifecycleHooks Defines the PostgreSQL container lifecycle hooks
+  # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+  lifecycleHooks: {}
+  ## postgresql.extraEnvVars An array with extra env variables for the PostgreSQL container
+  extraEnvVars: []
+  ## postgresql.extraVolumes An array with extra volumes for the PostgreSQL container
+  extraVolumes: []
+  ## postgresql.extraVolumeMounts An array with extra volume mounts for the PostgreSQL container
+  extraVolumeMounts: []
+  persistence:
+    # postgresql.persistence.existingClaim The name of the existing PVC for storing the databases
+    # If not specified, a PVC will be created
+    existingClaim: ""
+    # postgresql.persistence.annotations Defines annotations that will be additionally added to PostgreSQL PVC
+    # If set to, it takes priority over the `commonAnnotations`
+    # You can also use `tpl` as the value for the key
+    annotations: {}
+    # postgresql.persistence.storageClass PVC Storage Class for PostgreSQL volume
+    storageClass: "nfs"
+    # postgresql.persistence.accessModes PostgreSQL Persistent Volume access modes
+    accessModes:
+      - ReadWriteOnce
+    # postgresql.persistence.size PVC Storage Request for PostgreSQL volume
+    size: 8Gi
 
 # ONLYOFFICE Apps Proxy Frontend application parameters
 # This block defines the parameters common to all the Pods of this application

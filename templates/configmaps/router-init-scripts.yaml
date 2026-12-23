@@ -50,6 +50,11 @@ data:
     grep -q 'proxy_pass $socket_io_url;' {{ $conf }} || { echo "router: 'proxy_pass \$socket_io_url;' is not found in {{ $conf }}" >&2; exit 1; }
     sed -i 's/proxy_pass $socket_io_url;/set $socket_io_upstream socket_io_any; access_by_lua_file \/etc\/nginx\/lua\/socket-io-peer.lua; proxy_connect_timeout 3s; proxy_pass http:\/\/$socket_io_upstream;/' {{ $conf }}
 
+    {{- if or .Values.meet.enabled .Values.chat.enabled }}
+    # /meet/ and /chat/: the routes come from the router-services ConfigMap, onlyoffice.conf of the image has to include them
+    grep -q 'include /etc/nginx/includes/services/server-' {{ $conf }} || { echo "router: this image does not include /etc/nginx/includes/services in {{ $conf }}, Meet and Chat need a newer one" >&2; exit 1; }
+
+    {{- end }}
     {{- if contains "https://" .Values.connections.documentServerHost }}
     sed -i 's/proxy_pass $document_server/proxy_pass https:\/\/{{ trimPrefix "https://" .Values.connections.documentServerHost }}/g' {{ $conf }}
     {{- else if contains "http://" .Values.connections.documentServerHost }}

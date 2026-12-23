@@ -1,0 +1,26 @@
+{{- if eq (include "docspace.postgresql.create" .) "true" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: docspace-postgresql
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: docspace-postgresql
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  ports:
+  - port: 5432
+    name: postgresql
+    targetPort: 5432
+  selector:
+    app: docspace-postgresql
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  type: ClusterIP
+{{- end }}

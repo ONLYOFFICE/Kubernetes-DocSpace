@@ -120,6 +120,22 @@ gateway:
         sectionName: http
 ```
 
+## Media of the Meet meetings
+
+If [Meet](../README.md#6-meet-and-chat-optional) is enabled, the sound and video of the meetings can come through the same Gateway over UDP. The chart adds the `meet-media` UDP listener to its Gateway and creates a `UDPRoute`:
+
+```yaml
+gateway:
+  enabled: true
+meet:
+  media:
+    advertiseIPs: "<GATEWAY_IP>"
+    gateway:
+      enabled: true
+```
+
+This requires Gateway API v1.6+ and a controller that supports UDPRoute `v1`. With an external Gateway, add a UDP listener with the port `meet.media.port` to it and specify the listener in `meet.media.gateway.parentRefs`.
+
 ## Client settings (NGINX Gateway Fabric)
 
 The `gateway.clientSettingsPolicy` parameter renders a `ClientSettingsPolicy` attached to the ONLYOFFICE Apps `HTTPRoute`. By default it raises the maximum request body size to `100m`, which is useful for large file uploads:

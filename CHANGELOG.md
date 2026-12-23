@@ -5,6 +5,7 @@
 ### New Features
 
 * Added TLS for the OpenShift Route (`openshift.route.tls.enabled`, disabled by default) with a certificate from an existing Secret, for example one issued by cert-manager. See [OpenShift](docs/OPENSHIFT.md#configure-tls-for-the-route)
+* Added the ability to hold meetings (`meet.enabled`) and team chats (`chat.enabled`) in portals, both are disabled by default. They need images of Router and Studio that support them. See [Meet and Chat](README.md#6-meet-and-chat-optional)
 
 ### Changes
 

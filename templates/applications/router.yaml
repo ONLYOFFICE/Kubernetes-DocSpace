@@ -167,6 +167,11 @@ spec:
         - name: socket-io
           mountPath: /etc/nginx/lua/socket-io-peer.lua
           subPath: socket-io-peer.lua
+        {{- if or .Values.meet.enabled .Values.chat.enabled }}
+        - name: router-services
+          mountPath: /etc/nginx/includes/services
+          readOnly: true
+        {{- end }}
         {{- if .Values.router.extraConf.customInitScripts.configMap }}
         {{- range .Values.router.extraConf.customInitScripts.fileName }}
         - name: custom-init-scripts
@@ -201,6 +206,11 @@ spec:
       - name: socket-io
         configMap:
           name: router-socket-io
+      {{- if or .Values.meet.enabled .Values.chat.enabled }}
+      - name: router-services
+        configMap:
+          name: router-services
+      {{- end }}
       {{- if .Values.router.extraConf.customInitScripts.configMap }}
       - name: custom-init-scripts
         configMap:

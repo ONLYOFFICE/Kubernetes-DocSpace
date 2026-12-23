@@ -1,0 +1,56 @@
+{{- if .Values.meet.enabled }}
+{{- $gate := printf "http://%s:%d" .Values.connections.meetGateHost (int .Values.meet.gate.containerPorts.app) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meet
+  namespace: {{ include "docspace.namespace" . | quote }}
+  {{- if .Values.commonLabels }}
+  labels:
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+  {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  # Appended to the config.js of the meeting: the meetings of a portal are under /meet/ of its host, and the people sign in with their portal session
+  custom-config.js: |-
+    /* global config */
+    if (location.pathname.startsWith('/meet/')) {
+        config.bosh = '/meet/http-bind';
+        config.websocket = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/meet/xmpp-websocket';
+        config.tokenAuthUrl = '/gate/v1/sign-in?return=portal&room={room}&state={state}'
+            + '&code_challenge_method=S256&code_challenge={code_challenge}';
+        config.tokenAuthInline = true;
+        config.sso = {
+            tokenService: location.host + '/gate/v1',
+            clientId: 'meet'
+        };
+        config.bridgeChannel = Object.assign({}, config.bridgeChannel, { preferSctp: true });
+        // the portal's session gives the token before the meeting connects; without one the person is a guest
+        config.portalSessionToken = '/gate/v1/session-token';
+        // the meetings page is for the portal's people: a person without a session signs in first
+        config.portalSignInUrl = '/login?referenceUrl=%2Fmeet%2F';
+        // a portal's meeting is entered by the portal's session or a moderator's leave, never by a password
+        config.securityUi = Object.assign({}, config.securityUi, { disableLobbyPassword: true, enableLobbyLock: true });
+    }
+  # Appended to the interface_config.js of the meeting
+  custom-interface_config.js: |-
+    /* global interfaceConfig */
+    interfaceConfig.SHOW_JITSI_WATERMARK = false;
+  # Included by the web server of the meeting server: the routes of the gate and the meetings under /meet/
+  custom-meet.conf: |-
+    {{- range list "authorize" "token" "embedder" }}
+    location = /gate/v1/{{ . }} {
+        proxy_pass {{ $gate }};
+        proxy_set_header Host $http_host;
+    }
+    {{- end }}
+    location = /_meet/host-tenant {
+        internal;
+        proxy_pass {{ $gate }}/gate/v1/host-tenant;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+    }
+    include /defaults/meet-portal-path.conf;
+{{- end }}

@@ -1,0 +1,212 @@
+{{- if .Values.chat.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: chat
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: chat
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if or .Values.commonAnnotations .Values.chat.annotations }}
+  {{- $dictValue := default .Values.commonAnnotations .Values.chat.annotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: chat
+      {{- if .Values.commonLabels }}
+      {{- include "docspace.labels.commonLabels" . | trim | nindent 6 }}
+      {{- end }}
+  serviceName: chat
+  {{- if .Values.chat.updateStrategy }}
+  updateStrategy: {{- include "docspace.update.strategyType" .Values.chat.updateStrategy }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        app: chat
+        {{- if .Values.commonLabels }}
+        {{- include "docspace.labels.commonLabels" . | trim | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations .Values.chat.podAnnotations }}
+      {{- $dictValue := default .Values.podAnnotations .Values.chat.podAnnotations }}
+      annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "docspace.serviceAccountName" . }}
+      enableServiceLinks: false
+      {{- if .Values.chat.podSecurityContext.enabled }}
+      securityContext: {{- include "docspace.securityContext" .Values.chat.podSecurityContext | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          {{- if eq .Values.podAntiAffinity.type "preferred" }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - chat
+              topologyKey: {{ .Values.podAntiAffinity.topologyKey }}
+            weight: {{ .Values.podAntiAffinity.weight }}
+          {{- else if eq .Values.podAntiAffinity.type "required" }}
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - chat
+            topologyKey: {{ .Values.podAntiAffinity.topologyKey }}
+          {{- end }}
+          {{- with .Values.chat.customPodAntiAffinity }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        {{- with .Values.chat.podAffinity }}
+        podAffinity:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.chat.nodeAffinity }}
+        nodeAffinity:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- if or .Values.nodeSelector .Values.chat.nodeSelector }}
+      nodeSelector: {{ toYaml (default .Values.nodeSelector .Values.chat.nodeSelector) | nindent 8 }}
+      {{- end }}
+      {{- if or .Values.tolerations .Values.chat.tolerations }}
+      tolerations: {{ toYaml (default .Values.tolerations .Values.chat.tolerations) | nindent 8 }}
+      {{- end }}
+      {{- if .Values.imagePullSecrets }}
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecrets }}
+      {{- end }}
+      {{- if .Values.connections.hostAliases }}
+      hostAliases: {{- toYaml .Values.connections.hostAliases | nindent 8 }}
+      {{- end }}
+      initContainers:
+      {{- with .Values.chat.initContainers.custom }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+      # Creates the roles and applies pending changes of the schema. Restarts until the database accepts connections
+      - name: migrate
+        image: {{ include "docspace.imageRegistry" (list . .Values.chat.image.registry) }}{{ .Values.chat.image.repository }}:{{ .Values.chat.image.tag }}
+        imagePullPolicy: {{ .Values.chat.image.pullPolicy }}
+        {{- if .Values.chat.containerSecurityContext.enabled }}
+        securityContext: {{- include "docspace.securityContext" .Values.chat.containerSecurityContext | nindent 10 }}
+        {{- end }}
+        resources: {{- toYaml .Values.chat.initContainers.migrate.resources | nindent 10 }}
+        args: ['migrate']
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.postgresql.secretName" . }}
+              key: {{ .Values.postgresql.secretKeyName }}
+        - name: CHAT_APP_DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.chat.secretName" . }}
+              key: CHAT_APP_DATABASE_PASSWORD
+        - name: CHAT_ADMIN_DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.chat.secretName" . }}
+              key: CHAT_ADMIN_DATABASE_PASSWORD
+        - name: CHAT_MIGRATE_DATABASE_URL
+          value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
+      containers:
+      - name: chat
+        image: {{ include "docspace.imageRegistry" (list . .Values.chat.image.registry ) }}{{ .Values.chat.image.repository }}:{{ .Values.chat.image.tag }}
+        imagePullPolicy: {{ .Values.chat.image.pullPolicy }}
+        {{- if .Values.chat.containerSecurityContext.enabled }}
+        securityContext: {{- include "docspace.securityContext" .Values.chat.containerSecurityContext | nindent 10 }}
+        {{- end }}
+        {{- if .Values.chat.lifecycleHooks }}
+        lifecycle: {{- toYaml .Values.chat.lifecycleHooks | nindent 10 }}
+        {{- end }}
+        ports:
+        - containerPort: {{ .Values.chat.containerPorts.app }}
+          name: app
+        - containerPort: {{ .Values.chat.containerPorts.admin }}
+          name: admin
+        {{- if .Values.chat.startupProbe.enabled }}
+        startupProbe: {{- omit .Values.chat.startupProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.chat.readinessProbe.enabled }}
+        readinessProbe: {{- omit .Values.chat.readinessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.chat.livenessProbe.enabled }}
+        livenessProbe: {{- omit .Values.chat.livenessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        resources: {{- toYaml .Values.chat.resources | nindent 10 }}
+        env:
+        - name: CHAT_APP_DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.chat.secretName" . }}
+              key: CHAT_APP_DATABASE_PASSWORD
+        - name: CHAT_ADMIN_DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.chat.secretName" . }}
+              key: CHAT_ADMIN_DATABASE_PASSWORD
+        - name: CHAT_ADMIN_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.chat.secretName" . }}
+              key: CHAT_ADMIN_TOKEN
+        - name: CHAT_LISTEN
+          value: "0.0.0.0:{{ .Values.chat.containerPorts.app }}"
+        - name: CHAT_DATABASE_URL
+          value: "postgresql://chat_app:$(CHAT_APP_DATABASE_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
+        - name: CHAT_SESSION_ISSUER
+          value: onlyoffice-apps-chat
+        - name: CHAT_SESSION_AUDIENCE
+          value: onlyoffice-chat
+        # The session key lives in the memory of the only replica, a restart makes browsers fetch a new session
+        - name: CHAT_SESSION_EPHEMERAL_KEY
+          value: "true"
+        - name: CHAT_DOCSPACE_API_BASE_URL
+          value: "http://{{ template "docspace.svc.router.name" . }}:{{ .Values.router.service.port.external }}"
+        - name: CHAT_DOCSPACE_DEPLOYMENT_ID
+          value: {{ include "docspace.deploymentID" . | quote }}
+        # A portal gets a chat of its own on its first use
+        - name: CHAT_DOCSPACE_AUTO_PROVISION_MEMBERS
+          value: "true"
+        - name: CHAT_DOCSPACE_AUTO_PROVISION_PORTALS
+          value: "true"
+        - name: CHAT_ADMIN_DATABASE_URL
+          value: "postgresql://chat_admin:$(CHAT_ADMIN_DATABASE_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
+        - name: CHAT_WS_ALLOWED_ORIGINS
+          value: "*"
+        - name: CHAT_WEB_BASE_PATH
+          value: /chat/
+        - name: CHAT_ADMIN_LISTEN
+          value: "0.0.0.0:{{ .Values.chat.containerPorts.admin }}"
+        - name: CHAT_FILES_DIR
+          value: /var/lib/onlyoffice-chat/files
+        - name: CHAT_MAX_FILE_BYTES
+          value: {{ mul (int64 .Values.chat.env.maxFileSizeMB) 1048576 | quote }}
+        {{- with .Values.chat.extraEnvVars }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        volumeMounts:
+        {{- with .Values.chat.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        - name: chat-files
+          mountPath: /var/lib/onlyoffice-chat/files
+      volumes:
+      {{- with .Values.chat.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+      - name: chat-files
+        persistentVolumeClaim:
+          claimName: {{ default "chat-files" .Values.chat.persistence.existingClaim }}
+{{- end }}

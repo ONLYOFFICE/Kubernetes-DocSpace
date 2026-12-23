@@ -1,0 +1,262 @@
+{{- if .Values.meet.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: meet-gate
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet-gate
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if or .Values.commonAnnotations .Values.meet.gate.annotations }}
+  {{- $dictValue := default .Values.commonAnnotations .Values.meet.gate.annotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meet-gate
+      {{- if .Values.commonLabels }}
+      {{- include "docspace.labels.commonLabels" . | trim | nindent 6 }}
+      {{- end }}
+  serviceName: meet-gate
+  {{- if .Values.meet.gate.updateStrategy }}
+  updateStrategy: {{- include "docspace.update.strategyType" .Values.meet.gate.updateStrategy }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        app: meet-gate
+        {{- if .Values.commonLabels }}
+        {{- include "docspace.labels.commonLabels" . | trim | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations .Values.meet.gate.podAnnotations }}
+      {{- $dictValue := default .Values.podAnnotations .Values.meet.gate.podAnnotations }}
+      annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "docspace.serviceAccountName" . }}
+      enableServiceLinks: false
+      {{- if .Values.meet.gate.podSecurityContext.enabled }}
+      securityContext: {{- include "docspace.securityContext" .Values.meet.gate.podSecurityContext | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          {{- if eq .Values.podAntiAffinity.type "preferred" }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - meet-gate
+              topologyKey: {{ .Values.podAntiAffinity.topologyKey }}
+            weight: {{ .Values.podAntiAffinity.weight }}
+          {{- else if eq .Values.podAntiAffinity.type "required" }}
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - meet-gate
+            topologyKey: {{ .Values.podAntiAffinity.topologyKey }}
+          {{- end }}
+          {{- with .Values.meet.gate.customPodAntiAffinity }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        {{- with .Values.meet.gate.podAffinity }}
+        podAffinity:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.meet.gate.nodeAffinity }}
+        nodeAffinity:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- if or .Values.nodeSelector .Values.meet.gate.nodeSelector }}
+      nodeSelector: {{ toYaml (default .Values.nodeSelector .Values.meet.gate.nodeSelector) | nindent 8 }}
+      {{- end }}
+      {{- if or .Values.tolerations .Values.meet.gate.tolerations }}
+      tolerations: {{ toYaml (default .Values.tolerations .Values.meet.gate.tolerations) | nindent 8 }}
+      {{- end }}
+      {{- if .Values.imagePullSecrets }}
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecrets }}
+      {{- end }}
+      {{- if .Values.connections.hostAliases }}
+      hostAliases: {{- toYaml .Values.connections.hostAliases | nindent 8 }}
+      {{- end }}
+      initContainers:
+      {{- with .Values.meet.gate.initContainers.custom }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+      # The public keys are derived from the private keys of the Secret. The gate runs as UID 1000 and reads the keys as this user
+      - name: prepare-keys
+        image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
+        imagePullPolicy: {{ .Values.meet.image.pullPolicy }}
+        {{- if .Values.meet.gate.initContainers.prepareKeys.containerSecurityContext.enabled }}
+        securityContext: {{- include "docspace.securityContext" .Values.meet.gate.initContainers.prepareKeys.containerSecurityContext | nindent 10 }}
+        {{- end }}
+        resources: {{- toYaml .Values.meet.gate.initContainers.prepareKeys.resources | nindent 10 }}
+        command: ['/bin/sh', '-c']
+        args:
+        - |
+          set -e
+          umask 077
+          for k in login system; do
+            openssl pkey -in /keys-secret/$k.key -out /keys/meet/$k.key
+            openssl pkey -in /keys/meet/$k.key -pubout -out /keys/meet/$k.pub
+          done
+          cat /keys-secret/room-names.key > /keys/meet/room-names.key
+          chmod 644 /keys/meet/login.pub /keys/meet/system.pub
+        volumeMounts:
+        - name: meet-keys
+          mountPath: /keys/meet
+        - name: meet-keys-secret
+          mountPath: /keys-secret
+          readOnly: true
+      containers:
+      - name: meet-gate
+        image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry ) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
+        imagePullPolicy: {{ .Values.meet.image.pullPolicy }}
+        {{- if .Values.meet.gate.containerSecurityContext.enabled }}
+        securityContext: {{- include "docspace.securityContext" .Values.meet.gate.containerSecurityContext | nindent 10 }}
+        {{- end }}
+        {{- if .Values.meet.gate.lifecycleHooks }}
+        lifecycle: {{- toYaml .Values.meet.gate.lifecycleHooks | nindent 10 }}
+        {{- end }}
+        ports:
+        - containerPort: {{ .Values.meet.gate.containerPorts.app }}
+          name: app
+        - containerPort: {{ .Values.meet.gate.containerPorts.internal }}
+          name: internal
+        {{- if .Values.meet.gate.startupProbe.enabled }}
+        startupProbe: {{- omit .Values.meet.gate.startupProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.meet.gate.readinessProbe.enabled }}
+        readinessProbe: {{- omit .Values.meet.gate.readinessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.meet.gate.livenessProbe.enabled }}
+        livenessProbe: {{- omit .Values.meet.gate.livenessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        resources: {{- toYaml .Values.meet.gate.resources | nindent 10 }}
+        env:
+        - name: MEET_SERVICE
+          value: gate
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.postgresql.secretName" . }}
+              key: {{ .Values.postgresql.secretKeyName }}
+        - name: MEET_GATE_APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_GATE_APP_PASSWORD
+        - name: MEET_GATE_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_GATE_ADMIN_PASSWORD
+        - name: MEET_GATE_MIGRATE_DATABASE_URL
+          value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
+        - name: MEET_GATE_DATABASE_URL
+          value: "postgresql://gate_app:$(MEET_GATE_APP_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
+        - name: MEET_GATE_ADMIN_DATABASE_URL
+          value: "postgresql://gate_admin:$(MEET_GATE_ADMIN_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
+        # A portal registers itself on its first use
+        - name: MEET_GATE_AUTO_PROVISION
+          value: "true"
+        - name: MEET_GATE_DOCSPACE_API_BASE_URL
+          value: "http://{{ template "docspace.svc.router.name" . }}:{{ .Values.router.service.port.external }}"
+        - name: MEET_GATE_DOCSPACE_DEPLOYMENT_ID
+          value: {{ include "docspace.deploymentID" . | quote }}
+        - name: MEET_GATE_SIGNING_KEY_ID
+          value: login-1
+        - name: MEET_GATE_SIGNING_KEY_FILE
+          value: /keys/meet/login.key
+        - name: MEET_GATE_PUBLIC_KEYS
+          value: login-1=/keys/meet/login.pub
+        - name: MEET_GATE_SYSTEM_KEY_ID
+          value: system-1
+        - name: MEET_GATE_SYSTEM_KEY_FILE
+          value: /keys/meet/system.key
+        - name: MEET_GATE_SYSTEM_PUBLIC_KEYS
+          value: system-1=/keys/meet/system.pub
+        - name: MEET_GATE_TOKEN_ISSUER
+          value: meet-gate
+        - name: MEET_GATE_TOKEN_AUDIENCE
+          value: meet
+        - name: MEET_GATE_MEETING_URL
+          value: {{ include "docspace.meet.publicURL" . | quote }}
+        - name: MEET_GATE_PORTAL_SCHEME
+          value: {{ include "docspace.meet.publicURL" . | splitList "://" | first }}
+        - name: MEET_GATE_SIGNAL_API_URL
+          value: "http://{{ .Values.connections.meetHost }}:{{ .Values.meet.containerPorts.signal }}"
+        - name: MEET_GATE_MUC_DOMAIN
+          value: muc.meet.jitsi
+        - name: MEET_GATE_ROOM_MEETINGS
+          value: "true"
+        - name: MEET_GATE_PORTAL_PATH
+          value: "true"
+        - name: MEET_GATE_GUEST_START
+          value: "true"
+        - name: MEET_GATE_ROOM_NAME_KEY_FILE
+          value: /keys/meet/room-names.key
+        {{- if .Values.chat.enabled }}
+        # The invitations to a meeting of a room are sent by the bot of the chat
+        - name: MEET_GATE_CHAT_ADMIN_URL
+          value: "http://{{ .Values.connections.chatHost }}:{{ .Values.chat.containerPorts.admin }}"
+        - name: MEET_GATE_CHAT_ADMIN_TOKEN_FILE
+          value: /keys/shared/chat-admin.token
+        - name: MEET_GATE_CHAT_BOT_ID
+          value: 5f1e7d2a-6c3b-4e8a-9d0f-1b2c3d4e5f60
+        - name: MEET_GATE_CHAT_BOT_USERNAME
+          value: meetings
+        - name: MEET_GATE_CHAT_BOT_NAME
+          value: Meetings
+        {{- end }}
+        {{- with .Values.meet.gate.extraEnvVars }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        volumeMounts:
+        {{- with .Values.meet.gate.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        - name: meet-keys
+          mountPath: /keys/meet
+          readOnly: true
+        {{- if .Values.chat.enabled }}
+        - name: chat-admin-token
+          mountPath: /keys/shared
+          readOnly: true
+        {{- end }}
+      volumes:
+      {{- with .Values.meet.gate.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+      - name: meet-keys
+        emptyDir:
+          medium: Memory
+      - name: meet-keys-secret
+        secret:
+          secretName: {{ template "docspace.meet.secretName" . }}
+          items:
+          - key: login.key
+            path: login.key
+          - key: system.key
+            path: system.key
+          - key: room-names.key
+            path: room-names.key
+      {{- if .Values.chat.enabled }}
+      - name: chat-admin-token
+        secret:
+          secretName: {{ template "docspace.chat.secretName" . }}
+          items:
+          - key: CHAT_ADMIN_TOKEN
+            path: chat-admin.token
+      {{- end }}
+{{- end }}

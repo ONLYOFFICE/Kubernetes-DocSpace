@@ -1,0 +1,38 @@
+{{- if and .Values.meet.enabled .Values.meet.media.gateway.enabled }}
+{{- if not .Values.gateway.enabled }}
+  {{- fail "meet.media.gateway.enabled=true requires gateway.enabled=true" }}
+{{- end }}
+{{- if and .Values.gateway.external.parentRefs (not .Values.meet.media.gateway.parentRefs) }}
+  {{- fail "meet.media.gateway.parentRefs is required when gateway.external.parentRefs is set: specify the UDP listener of the external Gateway" }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: UDPRoute
+metadata:
+  name: meet-media
+  namespace: {{ include "docspace.namespace" . | quote }}
+  {{- if .Values.commonLabels }}
+  labels:
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+  {{- end }}
+  {{- if or .Values.commonAnnotations .Values.gateway.annotations }}
+  annotations:
+    {{- $dictValue := default .Values.commonAnnotations .Values.gateway.annotations }}
+    {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+  {{- if .Values.meet.media.gateway.parentRefs }}
+    {{- toYaml .Values.meet.media.gateway.parentRefs | nindent 4 }}
+  {{- else }}
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ include "docspace.gateway.name" . }}
+      sectionName: meet-media
+  {{- end }}
+  rules:
+    - backendRefs:
+      - group: ""
+        kind: Service
+        name: {{ include "docspace.svc.meetMedia.name" . }}
+        port: {{ .Values.meet.media.port }}
+{{- end }}

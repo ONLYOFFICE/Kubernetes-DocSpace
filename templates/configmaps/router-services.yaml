@@ -1,0 +1,52 @@
+{{- if or .Values.meet.enabled .Values.chat.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: router-services
+  namespace: {{ include "docspace.namespace" . | quote }}
+  {{- if .Values.commonLabels }}
+  labels:
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+  {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+# Mounted into /etc/nginx/includes/services of the Router, onlyoffice.conf includes the files by these names
+data:
+  {{- if .Values.meet.enabled }}
+  {{- $gate := printf "http://%s:%d" .Values.connections.meetGateHost (int .Values.meet.gate.containerPorts.app) }}
+  # The pages of the portal may let a frame of their own host use the camera
+  permissions-policy-meet.map: |-
+    ~. "autoplay=(), geolocation=(), camera=(self), interest-cohort=()";
+  # The meeting server itself says how long its versioned bundles are kept, everything else under /meet/ is revalidated
+  cache-control-meet.map: |-
+    ~^/meet/[^?]*\?(.*&)?v= "";
+    ~^/meet/ "no-cache, no-transform";
+  server-meet.conf: |-
+    {{- range list "sign-in" "home" "meeting" "meeting/invite" "meeting/settings" "token" "session-token" }}
+    location = /gate/v1/{{ . }} {
+        proxy_pass {{ $gate }};
+    }
+    {{- end }}
+    location = /meet {
+        return 301 /meet/;
+    }
+    location ^~ /meet/ {
+        proxy_pass http://{{ .Values.connections.meetHost }}:{{ .Values.meet.containerPorts.app }};
+        proxy_read_timeout 1h;
+        proxy_buffering off;
+    }
+  {{- end }}
+  {{- if .Values.chat.enabled }}
+  server-chat.conf: |-
+    location = /chat {
+        return 301 /chat/;
+    }
+    location ^~ /chat/ {
+        rewrite ^/chat(/.*)$ $1 break;
+        client_max_body_size {{ .Values.chat.env.maxFileSizeMB }}m;
+        proxy_pass http://{{ .Values.connections.chatHost }}:{{ .Values.chat.containerPorts.app }};
+        proxy_read_timeout 1h;
+    }
+  {{- end }}
+{{- end }}

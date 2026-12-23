@@ -1,0 +1,25 @@
+{{- if and .Values.chat.enabled (not .Values.chat.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: chat-files
+  namespace: {{ include "docspace.namespace" . | quote }}
+  {{- if .Values.commonLabels }}
+  labels:
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+  {{- end }}
+  {{- if or .Values.commonAnnotations .Values.chat.persistence.annotations }}
+  {{- $dictValue := default .Values.commonAnnotations .Values.chat.persistence.annotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  storageClassName: {{ .Values.chat.persistence.storageClass }}
+  accessModes:
+  {{- range .Values.chat.persistence.accessModes }}
+  - {{ . }}
+  {{- end }}
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: {{ .Values.chat.persistence.size }}
+{{- end }}

@@ -1,0 +1,22 @@
+{{- if eq (include "docspace.postgresql.create" .) "true" }}
+{{- if eq .Values.meet.database .Values.chat.database }}
+{{- fail "meet.database and chat.database must be different" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: docspace-postgresql
+  namespace: {{ include "docspace.namespace" . | quote }}
+  {{- if .Values.commonLabels }}
+  labels:
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+  {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  # Runs once, when the volume is empty. Creates both databases, so that the other service can be enabled later
+  databases.sql: |-
+    CREATE DATABASE "{{ .Values.meet.database }}";
+    CREATE DATABASE "{{ .Values.chat.database }}";
+{{- end }}

@@ -24,6 +24,9 @@ The following guide covers the installation process of the ‘ONLYOFFICE Apps’
   * [ONLYOFFICE Apps Application parameters](#onlyoffice-apps-application-parameters)
   * [ONLYOFFICE Apps Router Application additional parameters](#onlyoffice-apps-router-application-additional-parameters)
   * [ONLYOFFICE Apps Ssoauth Application additional parameters](#onlyoffice-apps-ssoauth-application-additional-parameters)
+  * [ONLYOFFICE Apps Meet Application additional parameters](#onlyoffice-apps-meet-application-additional-parameters)
+  * [ONLYOFFICE Apps Chat Application additional parameters](#onlyoffice-apps-chat-application-additional-parameters)
+  * [ONLYOFFICE Apps PostgreSQL parameters for Meet and Chat](#onlyoffice-apps-postgresql-parameters-for-meet-and-chat)
   * [ONLYOFFICE Apps Proxy Frontend Application additional parameters](#onlyoffice-apps-proxy-frontend-application-additional-parameters)
   * [ONLYOFFICE Docs parameters](#onlyoffice-docs-parameters)
   * [ONLYOFFICE Apps Ingress parameters](#onlyoffice-apps-ingress-parameters)
@@ -48,6 +51,7 @@ The following guide covers the installation process of the ‘ONLYOFFICE Apps’
     + [3.2 Manual scaling](#32-manual-scaling)
   * [4. Encryption Key Management for Identity](#4-encryption-key-management-for-identity)
   * [5. Configuring Domain Name for Email Notifications](#5-configuring-domain-name-for-email-notifications)
+  * [6. Meet and Chat (optional)](#6-meet-and-chat-optional)
 - [ONLYOFFICE Apps installation test (optional)](#onlyoffice-apps-installation-test-optional)
 
 ## Requirements
@@ -373,12 +377,17 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 | `connections.aiWorkerHost`                            | The name of the ONLYOFFICE Apps AI Worker service                                                                     | `ai-worker`                          |
 | `connections.aiMCPHost`                                | The name of the ONLYOFFICE Apps AI MCP service                                                                     | `ai-mcp`                      |
 | `connections.aiChatHost`                               | The name of the ONLYOFFICE Apps AI Chat service                                                                     | `ai-chat`                       |
+| `connections.meetHost`                                   | The name of the ONLYOFFICE Apps Meet service                                                                     | `meet`               |
+| `connections.meetGateHost`                               | The name of the ONLYOFFICE Apps Meet Gate service                                                                | `meet-gate`          |
+| `connections.chatHost`                                   | The name of the ONLYOFFICE Apps Chat service                                                                     | `chat`               |
 | `connections.documentServerHost`                       | The name of the Document Server service. Used when installing a local Document Server (by default `docs.enabled=true`)      | `document-server`             |
 | `connections.documentServerUrlExternal`                | The address of the external Document Server. If set, the local Document Server will not be installed                        | `""`                          |
 | `connections.appUrlPortal`                             | URL for ONLYOFFICE Apps requests. By default, the name of the routing (Router) service and the port on which it accepts requests are used | `http://router:8092`   |
 | `connections.appCoreBaseDomain`                        | The base domain on which the ONLYOFFICE Apps will be available                                                          | `localhost`                   |
 | `connections.appCoreMachinekey.secretKey`              | The secret key used in the ONLYOFFICE Apps                                                                              | `your_core_machinekey`        |
 | `connections.appCoreMachinekey.existingSecret`         | The name of an existing secret containing Core Machine Key. Must contain the `APP_CORE_MACHINEKEY` key. If not specified, a secret will be created with the value set in `connections.appCoreMachinekey.secretKey` | `""` |
+| `connections.appDeploymentID`                            | The ID (UUID) by which Meet and Chat know the portals of this installation. If not specified, it is made of the release name and the namespace. Must not change: with another ID the portals get new, empty meetings and chats | `""`                 |
+| `connections.clusterDomain`                              | The DNS domain of the Kubernetes cluster. The meeting server of Meet uses it for the full name of the Meet Gate service | `cluster.local`      |
 | `connections.countWorkerConnections`                   | Defines the nginx config [worker_connections](https://nginx.org/en/docs/ngx_core_module.html#worker_connections) directive for routing (Router) service | `1024` |
 | `connections.nginxSnvsubstTemplateSuffix`              | A suffix of template files for rendering nginx configs in routing (Router) service                                          | `.template`                   |
 | `connections.oauthOrigin`                              | The address of the OAUTH2 server                                                                                            | `""`                          |
@@ -479,7 +488,9 @@ _See [helm rollback](https://helm.sh/docs/helm/helm_rollback/) for command docum
 
 * Application* Note: Since all available Applications have some identical parameters, a description for each of them has not been added to the table, but combined into one.
 Instead of `Application`, the parameter name should have the following values: `files`, `peopleServer`, `router`, `healthchecks`, `apiSystem`, `api`, `backup`, `backupWorker`, 
-`clearEvents`, `doceditor`, `filesWorker`, `login`, `notify`, `ssoauth`, `studio`, `studioNotify`, `proxyFrontend`, `docs`,  `opensearch`, `identity.authorization`, `identity.api`, `sdk`, `telegram`, `ai`, `aiWorker`, `aiMCP` and `aiChat`.
+`clearEvents`, `doceditor`, `filesWorker`, `login`, `notify`, `ssoauth`, `studio`, `studioNotify`, `proxyFrontend`, `docs`,  `opensearch`, `identity.authorization`, `identity.api`, `sdk`, `telegram`, `ai`, `aiWorker`, `aiMCP`, `aiChat`, `meet`, `meet.gate`, `chat` and `postgresql`.
+
+* Note: `meet`, `meet.gate`, `chat` and `postgresql` run as a StatefulSet with a single replica, so they have no `kind`, `replicaCount`, `podManagementPolicy` and `autoscaling.*` parameters. The common `podSecurityContext`, `containerSecurityContext`, `initContainers.custom`, `images.tag` and `images.repoPrefix` do not apply to them. `meet.gate` uses the image of `meet` and is enabled together with it.
 
 ### ONLYOFFICE Apps Router Application additional parameters
 
@@ -540,6 +551,64 @@ Instead of `Application`, the parameter name should have the following values: `
 |----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
 | `aiMCP.containerPorts.app`                               | AI MCP container port                                                                                           | `5158`                  |
 | `aiMCP.env.disabledTools`                                | Comma-separated list of AI MCP tools to disable (`DOCSPACE_DISABLED_TOOLS`). If empty, all tools stay enabled   | `""`                                         |
+
+### ONLYOFFICE Apps Meet Application additional parameters
+
+| Parameter                                                | Description                                                                                                     | Default              |
+|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
+| `meet.enabled`                                           | Enables Meet installation. See [Meet and Chat](#6-meet-and-chat-optional)                                        | `false`              |
+| `meet.publicURL`                                         | The origin of the portal, for example `https://apps.example.com`. Required if `meet.enabled` is set to `true`    | `""`                 |
+| `meet.existingSecret`                                    | The name of an existing secret with the passwords and keys of Meet. Must contain the keys `MEET_GATE_APP_PASSWORD`, `MEET_GATE_ADMIN_PASSWORD`, `login.key`, `system.key` (RSA private keys in PEM) and `room-names.key` (64 hexadecimal digits). If not specified, a secret named `docspace-meet` with generated values will be created | `""`                 |
+| `meet.database`                                          | Name of the Meet database in PostgreSQL. In an external PostgreSQL the database must already exist               | `gate`               |
+| `meet.media.port`                                        | UDP port of the media. Must be open in the firewall                                                              | `10000`              |
+| `meet.media.advertiseIPs`                                | Comma-separated external addresses which browsers send the media to: those of the `meet-media` service or of the Gateway. Can be empty only with `meet.media.service.type=NodePort`, the address is found through STUN then | `""`                 |
+| `meet.media.allowEmptyAdvertiseIPs`                      | Do not require `meet.media.advertiseIPs`. For the first installation, while the external address is not known    | `false`              |
+| `meet.media.service.existing`                            | The name of an existing service for the media. If not set, a service named `meet-media` will be created. The service must send the UDP port `meet.media.port` to the same port of the Pods with the `app: meet` label | `""`                 |
+| `meet.media.service.annotations`                         | Map of annotations to add to the `meet-media` service                                                            | `{}`                 |
+| `meet.media.service.type`                                | Type of the `meet-media` service. With `NodePort`, the `meet.media.port` must be in the NodePort range of the cluster. If `meet.media.gateway.enabled` is set to `true`, the type is `ClusterIP` | `LoadBalancer`       |
+| `meet.media.service.healthCheck.enabled`                 | Add the TCP port `meet.containerPorts.app` to the `meet-media` service, for load balancers that check the health through a TCP port of the service itself. Opens the web server of Meet to the clients of the load balancer, bypassing the Router | `false`              |
+| `meet.media.gateway.enabled`                             | Enable the creation of a UDPRoute and a UDP listener of the Gateway for the media. Used if `gateway.enabled` is set to `true` | `false`              |
+| `meet.media.gateway.parentRefs`                          | An array of `parentRefs` with the UDP listener of an external Gateway. Required if `gateway.external.parentRefs` is set | `[]`                 |
+| `meet.env.maxParticipants`                               | The largest number of participants of a meeting                                                                  | `500`                |
+| `meet.initContainers.custom`                             | Custom Meet initContainers parameters. `meet.gate`, `chat` and `postgresql` have the same parameter              | `[]`                 |
+| `meet.containerPorts.app`                                | Meet web server container port                                                                                   | `8000`               |
+| `meet.containerPorts.signal`                             | Meet signalling server container port                                                                            | `5280`               |
+| `meet.gate.containerPorts.app`                           | Meet Gate container port                                                                                         | `8100`               |
+| `meet.gate.containerPorts.internal`                      | Meet Gate container port for the requests of the meeting server                                                  | `8101`               |
+| `meet.gate.initContainers.prepareKeys.containerSecurityContext.enabled` | Enable security context for the initContainer that prepares the signing keys                                     | `true`               |
+
+### ONLYOFFICE Apps Chat Application additional parameters
+
+| Parameter                                                | Description                                                                                                     | Default              |
+|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
+| `chat.enabled`                                           | Enables Chat installation. See [Meet and Chat](#6-meet-and-chat-optional)                                        | `false`              |
+| `chat.existingSecret`                                    | The name of an existing secret with the passwords of Chat. Must contain the keys `CHAT_APP_DATABASE_PASSWORD`, `CHAT_ADMIN_DATABASE_PASSWORD` and `CHAT_ADMIN_TOKEN`. If not specified, a secret named `docspace-chat` with generated values will be created | `""`                 |
+| `chat.database`                                          | Name of the Chat database in PostgreSQL. In an external PostgreSQL the database must already exist               | `chat`               |
+| `chat.env.maxFileSizeMB`                                 | The largest size of an attached file in MiB                                                                      | `50`                 |
+| `chat.containerPorts.app`                                | Chat container port                                                                                              | `8080`               |
+| `chat.containerPorts.admin`                              | Chat container port of the control plane, for the requests of Meet Gate                                          | `8081`               |
+| `chat.persistence.existingClaim`                         | The name of the existing PVC for storing the files attached in Chat. If not specified, a PVC will be created     | `""`                 |
+| `chat.persistence.annotations`                           | Defines annotations that will be additionally added to Chat PVC                                                  | `{}`                 |
+| `chat.persistence.storageClass`                          | PVC Storage Class for Chat volume                                                                                | `nfs`                |
+| `chat.persistence.accessModes`                           | Chat Persistent Volume access modes                                                                              | `ReadWriteOnce`      |
+| `chat.persistence.size`                                  | PVC Storage Request for Chat volume                                                                              | `10Gi`               |
+
+### ONLYOFFICE Apps PostgreSQL parameters for Meet and Chat
+
+| Parameter                                                | Description                                                                                                     | Default              |
+|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
+| `postgresql.enabled`                                     | Enables PostgreSQL installation. It is installed only if Meet or Chat is enabled. Set to `false` to use an external PostgreSQL | `true`               |
+| `postgresql.host`                                        | The IP address or the name of the external PostgreSQL host                                                       | `""`                 |
+| `postgresql.port`                                        | The external PostgreSQL server port number                                                                       | `5432`               |
+| `postgresql.user`                                        | Database user who creates the roles and applies the schemas of Meet and Chat. In an external PostgreSQL, use a superuser: with fewer rights the migrations are not tested | `postgres`           |
+| `postgresql.password`                                    | Password of the `postgresql.user`, only letters and digits. If not specified, it will be generated. Not used if `postgresql.existingSecret` is set | `""`                 |
+| `postgresql.existingSecret`                              | The name of an existing secret with the password of the `postgresql.user`. If not specified, a secret named `docspace-postgresql` will be created | `""`                 |
+| `postgresql.secretKeyName`                               | The name of the key that contains the password of the `postgresql.user`                                          | `POSTGRES_PASSWORD`  |
+| `postgresql.persistence.existingClaim`                   | The name of the existing PVC for storing the databases. If not specified, a PVC will be created                  | `""`                 |
+| `postgresql.persistence.annotations`                     | Defines annotations that will be additionally added to PostgreSQL PVC                                            | `{}`                 |
+| `postgresql.persistence.storageClass`                    | PVC Storage Class for PostgreSQL volume                                                                          | `nfs`                |
+| `postgresql.persistence.accessModes`                     | PostgreSQL Persistent Volume access modes                                                                        | `ReadWriteOnce`      |
+| `postgresql.persistence.size`                            | PVC Storage Request for PostgreSQL volume                                                                        | `8Gi`                |
 
 ### ONLYOFFICE Apps Proxy Frontend Application additional parameters
 
@@ -1089,6 +1158,88 @@ Notification links will automatically use your public domain and protocol.
 
 - `singlePortalDomain.job.env.domain` — defines the portal domain; used when `ingress.host` is not set.  
 - `singlePortalDomain.job.env.appCoreServerRoot` — defines the protocol prefix (`http://*/` or `https://*/`); if TLS is enabled, the chart automatically uses `https://*/`.
+
+### 6. Meet and Chat (optional)
+
+Meet adds the meetings of a portal under `/meet/` of its host, Chat adds its team chat under `/chat/`. Both are disabled by default. A portal registers itself in them on its first use.
+
+```bash
+$ helm upgrade --install [RELEASE_NAME] -f values.yaml onlyoffice/apps \
+  --set meet.enabled=true \
+  --set meet.publicURL=https://apps.example.com \
+  --set meet.media.advertiseIPs=<MEDIA_IP> \
+  --set chat.enabled=true
+```
+
+After that, turn on the "Meet" and "Chat" plugins in the portal: `Settings > Integration > Plugins`.
+
+What they need:
+
+- A Router image whose `onlyoffice.conf` includes `/etc/nginx/includes/services`. With another image the Router does not start and names the reason in its log.
+- A Studio image with the `meet` and `chat` plugins, or the plugins uploaded in the portal settings.
+- For Meet, a portal opened via HTTPS: browsers give no camera and microphone without it.
+- For Meet, the UDP port `meet.media.port` (`10000` by default) reachable for the browsers, see below.
+
+#### Media of the meetings
+
+The pages of the meetings go through the Router, as the rest of the portal. The sound and video go to Meet over UDP. Ingress does not carry UDP, so there are the following ways, whichever way the portal itself is exposed:
+
+| Way | Parameters |
+|-----|------------|
+| A load balancer for the media (default) | `meet.media.service.type=LoadBalancer` |
+| The Gateway of the portal | `gateway.enabled=true`, `meet.media.gateway.enabled=true`. Requires Gateway API v1.6+ and a controller that supports UDPRoute `v1`, for example NGINX Gateway Fabric 2.7+. All the media go through the Gateway |
+| A port of the nodes, for clusters with no load balancer | `meet.media.service.type=NodePort`, `meet.media.port` in the NodePort range of the cluster, for example `30100` |
+
+Set the external IP address of the load balancer or of the Gateway in `meet.media.advertiseIPs`: Meet tells browsers to send the media there. If the address is not known before the installation, install with `meet.media.allowEmptyAdvertiseIPs=true`, get the address and set it with the next `helm upgrade`:
+
+```bash
+$ kubectl get service meet-media -o jsonpath="{.status.loadBalancer.ingress[*].ip}"
+$ kubectl get gateway [RELEASE_NAME]-gateway -o jsonpath="{.status.addresses[*].value}"
+```
+
+Or create the service before the installation, so that its address is known in advance, and specify its name in `meet.media.service.existing`:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-meet-media
+spec:
+  type: LoadBalancer
+  selector:
+    app: meet
+  ports:
+  - name: media
+    protocol: UDP
+    port: 10000
+    targetPort: 10000
+```
+
+> **Note:** The address must be an IP address that does not change. On AWS, a Network Load Balancer has a DNS name, so assign Elastic IP addresses to it with the `service.beta.kubernetes.io/aws-load-balancer-eip-allocations` annotation, and check its health through a TCP port, for example `service.beta.kubernetes.io/aws-load-balancer-healthcheck-port: "8000"` with the `ip` target type.
+
+#### Database
+
+Meet and Chat keep their data in one PostgreSQL, each in its own database. By default, the chart installs it together with the first of them. To use an external PostgreSQL, create the databases in it:
+
+```sql
+CREATE DATABASE gate;
+CREATE DATABASE chat;
+```
+
+and set the parameters:
+
+```bash
+--set postgresql.enabled=false \
+--set postgresql.host=<POSTGRESQL_HOST> \
+--set postgresql.existingSecret=<SECRET_NAME> \
+--set postgresql.secretKeyName=<KEY_NAME>
+```
+
+The names of the roles (`gate_app`, `gate_admin`, `chat_app` and `chat_admin`) are fixed, so do not share an external PostgreSQL between several installations. With an external PostgreSQL, also set `meet.existingSecret` and `chat.existingSecret`, so that the passwords of these roles are not lost together with the release.
+
+> **Note:** When both Meet and Chat are disabled, the PostgreSQL installed by the chart, its data and the generated secrets are deleted. Disabling Chat also deletes the PVC with its files, unless it is set in `chat.persistence.existingClaim`.
+
+> **Note:** The `scc-docspace-components` SCC for OpenShift does not cover Meet and Chat: it forbids the UIDs of the Chat (`65532`) and PostgreSQL (`70`) images.
 
 ## ONLYOFFICE Apps installation test (optional)
 

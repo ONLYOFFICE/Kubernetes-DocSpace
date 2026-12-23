@@ -1,0 +1,38 @@
+{{- if and .Values.meet.enabled (eq (include "docspace.svc.meetMedia.create" .) "true") }}
+{{- $type := ternary "ClusterIP" .Values.meet.media.service.type .Values.meet.media.gateway.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: meet-media
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if or .Values.commonAnnotations .Values.meet.media.service.annotations }}
+  {{- $dictValue := default .Values.commonAnnotations .Values.meet.media.service.annotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  ports:
+  - port: {{ .Values.meet.media.port }}
+    name: media
+    protocol: UDP
+    targetPort: {{ .Values.meet.media.port }}
+    {{- if eq $type "NodePort" }}
+    nodePort: {{ .Values.meet.media.port }}
+    {{- end }}
+  {{- if .Values.meet.media.service.healthCheck.enabled }}
+  - port: {{ .Values.meet.containerPorts.app }}
+    name: health
+    protocol: TCP
+    targetPort: {{ .Values.meet.containerPorts.app }}
+  {{- end }}
+  selector:
+    app: meet
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  type: {{ $type }}
+{{- end }}

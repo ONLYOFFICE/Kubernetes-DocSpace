@@ -482,3 +482,145 @@ Get the Gateway name for ONLYOFFICE Apps
 {{- define "docspace.gateway.name" -}}
 {{- default (printf "%s-gateway" .Release.Name) .Values.gateway.name }}
 {{- end }}
+
+{{/*
+Get the ID by which Meet and Chat know the portals of this installation
+By default, it is a UUID made of the release name and the namespace, so it is the same at every rendering
+*/}}
+{{- define "docspace.deploymentID" -}}
+{{- if .Values.connections.appDeploymentID -}}
+    {{- .Values.connections.appDeploymentID -}}
+{{- else -}}
+    {{- $hash := printf "%s/%s" (include "docspace.namespace" .) .Release.Name | sha256sum -}}
+    {{- printf "%s-%s-4%s-8%s-%s" (substr 0 8 $hash) (substr 8 12 $hash) (substr 13 16 $hash) (substr 17 20 $hash) (substr 20 32 $hash) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get a value for the Secret of Meet or Chat: the specified one, the one the Secret in the cluster already has, or a new one
+*/}}
+{{- define "docspace.keptSecretValue" -}}
+{{- $data := (lookup "v1" "Secret" (include "docspace.namespace" .context) .secret).data | default dict -}}
+{{- if .value -}}
+    {{- .value -}}
+{{- else if hasKey $data .key -}}
+    {{- index $data .key | b64dec -}}
+{{- else if eq .type "rsa" -}}
+    {{- genPrivateKey "rsa" -}}
+{{- else if eq .type "hex" -}}
+    {{- randAlphaNum 64 | sha256sum -}}
+{{- else -}}
+    {{- randAlphaNum 40 -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the origin of the portal for Meet
+*/}}
+{{- define "docspace.meet.publicURL" -}}
+{{- $url := required "meet.publicURL is required when meet.enabled=true, for example https://apps.example.com" .Values.meet.publicURL | trimSuffix "/" -}}
+{{- if not (regexMatch "^https?://[^/]+$" $url) -}}
+    {{- fail "meet.publicURL must be an origin with no path, for example https://apps.example.com" -}}
+{{- end -}}
+{{- $url -}}
+{{- end -}}
+
+{{/*
+Get the addresses that Meet offers to browsers for the media. Empty if they are found through STUN
+*/}}
+{{- define "docspace.meet.media.advertiseIPs" -}}
+{{- $media := .Values.meet.media -}}
+{{- if and (not $media.advertiseIPs) (not $media.allowEmptyAdvertiseIPs) (or $media.gateway.enabled (ne $media.service.type "NodePort")) -}}
+    {{- fail "meet.media.advertiseIPs is required: set it to the external IP address of the meet-media service or of the Gateway. If the address is not known yet, install with meet.media.allowEmptyAdvertiseIPs=true and set the address with the next upgrade" -}}
+{{- end -}}
+{{- $media.advertiseIPs -}}
+{{- end -}}
+
+{{/*
+Return true if a service object should be created for the media of Meet
+*/}}
+{{- define "docspace.svc.meetMedia.create" -}}
+{{- if empty .Values.meet.media.service.existing }}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the service name for the media of Meet
+*/}}
+{{- define "docspace.svc.meetMedia.name" -}}
+{{- if .Values.meet.media.service.existing -}}
+    {{- printf "%s" (tpl .Values.meet.media.service.existing $) -}}
+{{- else -}}
+    {{- printf "meet-media" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the full name of the Meet Gate service for the meeting server
+*/}}
+{{- define "docspace.meet.gate.fqdn" -}}
+{{- $host := .Values.connections.meetGateHost -}}
+{{- if contains "." $host -}}
+    {{- $host -}}
+{{- else -}}
+    {{- printf "%s.%s.svc.%s" $host (include "docspace.namespace" .) .Values.connections.clusterDomain -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the secret name for Meet
+*/}}
+{{- define "docspace.meet.secretName" -}}
+{{- if .Values.meet.existingSecret -}}
+    {{- printf "%s" (tpl .Values.meet.existingSecret $) -}}
+{{- else -}}
+    {{- printf "docspace-meet" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the secret name for Chat
+*/}}
+{{- define "docspace.chat.secretName" -}}
+{{- if .Values.chat.existingSecret -}}
+    {{- printf "%s" (tpl .Values.chat.existingSecret $) -}}
+{{- else -}}
+    {{- printf "docspace-chat" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Return true if PostgreSQL for Meet and Chat should be installed
+*/}}
+{{- define "docspace.postgresql.create" -}}
+{{- if and .Values.postgresql.enabled (or .Values.meet.enabled .Values.chat.enabled) -}}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the name of the secret with the password of the PostgreSQL user
+*/}}
+{{- define "docspace.postgresql.secretName" -}}
+{{- if .Values.postgresql.existingSecret -}}
+    {{- printf "%s" (tpl .Values.postgresql.existingSecret $) -}}
+{{- else -}}
+    {{- if and (not .Values.postgresql.enabled) (not .Values.postgresql.password) -}}
+        {{- fail "postgresql.password or postgresql.existingSecret is required when postgresql.enabled=false" -}}
+    {{- end -}}
+    {{- printf "docspace-postgresql" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the address of PostgreSQL for Meet and Chat: host:port
+*/}}
+{{- define "docspace.postgresql.address" -}}
+{{- if .Values.postgresql.enabled -}}
+    {{- printf "docspace-postgresql:5432" -}}
+{{- else -}}
+    {{- $host := required "postgresql.host is required when postgresql.enabled=false" .Values.postgresql.host -}}
+    {{- printf "%s:%s" $host (toString .Values.postgresql.port) -}}
+{{- end -}}
+{{- end -}}

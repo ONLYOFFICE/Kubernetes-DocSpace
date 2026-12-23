@@ -1,0 +1,29 @@
+{{- if .Values.chat.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: chat
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  ports:
+  - port: {{ .Values.chat.containerPorts.app }}
+    name: app
+    targetPort: {{ .Values.chat.containerPorts.app }}
+  - port: {{ .Values.chat.containerPorts.admin }}
+    name: admin
+    targetPort: {{ .Values.chat.containerPorts.admin }}
+  selector:
+    app: chat
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  type: ClusterIP
+{{- end }}

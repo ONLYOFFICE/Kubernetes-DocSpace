@@ -1,0 +1,29 @@
+{{- if .Values.meet.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: meet
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  ports:
+  - port: {{ .Values.meet.containerPorts.app }}
+    name: app
+    targetPort: {{ .Values.meet.containerPorts.app }}
+  - port: {{ .Values.meet.containerPorts.signal }}
+    name: signal
+    targetPort: {{ .Values.meet.containerPorts.signal }}
+  selector:
+    app: meet
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  type: ClusterIP
+{{- end }}
