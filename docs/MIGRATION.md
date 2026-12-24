@@ -9,8 +9,10 @@ nothing to reinstall.
 
 ```bash
 helm repo update
-helm upgrade [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/apps
+helm upgrade [RELEASE_NAME] -f values.yaml onlyoffice/apps
 ```
+
+If the dependencies were deployed as described in [DEPENDENCIES.md](./DEPENDENCIES.md), also pass `-f dependencies.yaml`.
 
 To check which chart your release currently uses:
 

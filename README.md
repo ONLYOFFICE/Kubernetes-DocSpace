@@ -197,7 +197,7 @@ $ helm install [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/app
 
 `dependencies.yaml` holds the connection parameters for MySQL, RabbitMQ and Valkey from [DEPENDENCIES.md](./docs/DEPENDENCIES.md).
 
-Note: Pass `-f dependencies.yaml` to every `helm install` and `helm upgrade` command of ONLYOFFICE Apps, including the examples in this document that omit it. Without it the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) are used, and ONLYOFFICE Apps cannot connect to the dependencies. `helm upgrade` with `-f` or `--set` resets every parameter that is not passed again.
+Note: If the dependencies were deployed as described in [DEPENDENCIES.md](./docs/DEPENDENCIES.md), pass `-f dependencies.yaml` to every `helm install` and `helm upgrade` command of ONLYOFFICE Apps, including the examples in this document that omit it. Without it the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) are used, and ONLYOFFICE Apps cannot connect to the dependencies. `helm upgrade` with `-f` or `--set` resets every parameter that is not passed again. If the dependencies were deployed another way, keep passing your own connection parameters instead and drop `-f dependencies.yaml` from the commands.
 
 The command deploys ONLYOFFICE Apps on the Kubernetes cluster in the default configuration. The [Parameters] section lists the parameters that can be configured during installation.
 
@@ -217,7 +217,7 @@ _See [helm uninstall](https://helm.sh/docs/helm/helm_uninstall/) for command doc
 
 ### 4. Upgrade ONLYOFFICE Apps
 
-Note: Pass `-f dependencies.yaml` to every `helm install` and `helm upgrade` command of ONLYOFFICE Apps, including the examples in this document that omit it. Without it the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) are used, and ONLYOFFICE Apps cannot connect to the dependencies. `helm upgrade` with `-f` or `--set` resets every parameter that is not passed again.
+Note: If the dependencies were deployed as described in [DEPENDENCIES.md](./docs/DEPENDENCIES.md), pass `-f dependencies.yaml` to every `helm install` and `helm upgrade` command of ONLYOFFICE Apps, including the examples in this document that omit it. Without it the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) are used, and ONLYOFFICE Apps cannot connect to the dependencies. `helm upgrade` with `-f` or `--set` resets every parameter that is not passed again. If the dependencies were deployed another way, keep passing your own connection parameters instead and drop `-f dependencies.yaml` from the commands.
 
 Note: If you have Elasticsearch installed, please read [this section](#2-transition-from-elasticsearch-to-opensearch).
 
@@ -873,7 +873,7 @@ After that, ONLYOFFICE Apps will be available at `https://your-domain-name/`.
     --set crds.enabled=true \
     --set crds.keep=false
   ```
-  If cert-manager is already installed as described in [DEPENDENCIES.md](./docs/DEPENDENCIES.md), the command upgrades the existing release.
+  If cert-manager is already installed as described in [DEPENDENCIES.md](./docs/DEPENDENCIES.md), the command upgrades the existing release. If cert-manager was installed with other settings or a newer version, keep them: set `--version` to the installed version and add `--reset-then-reuse-values` (Helm 3.14+).
 Next, perform the installation or upgrade by setting the `ingress.enabled`, `ingress.tls.enabled` and `ingress.letsencrypt.enabled` parameters to `true`. Also set your own values in the parameters `ingress.letsencrypt.email`, `ingress.host` or `ingress.tenants`(for example, `--set "ingress.tenants={tenant1.example.com,tenant2.example.com}"`) if you want to use multiple domain names.
 
 Note: If you are changing the `ingress.path`, `ingress.host`, or `ingress.tenants` values after ONLYOFFICE Apps is already installed with `ingress.letsencrypt.enabled=true`, run the upgrade with `--server-side=true` and `--force-conflicts` to avoid field ownership conflicts:

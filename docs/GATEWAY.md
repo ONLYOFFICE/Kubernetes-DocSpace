@@ -6,6 +6,8 @@ As an alternative to the classic [Ingress](../README.md#12-expose-onlyoffice-app
 
 Before you begin, install the Gateway API CRDs and a controller. For [NGINX Gateway Fabric](https://docs.nginx.com/nginx-gateway-fabric/) (GatewayClass `nginx`), follow its official [installation guide](https://docs.nginx.com/nginx-gateway-fabric/install/helm/). If you want a different Gateway API implementation, install it according to its own docs and set the `gateway.gatewayClassName` parameter accordingly.
 
+Note: The examples below show only the Gateway API parameters. If the dependencies were deployed as described in [DEPENDENCIES.md](./DEPENDENCIES.md), add `-f dependencies.yaml` to every `helm install` and `helm upgrade` command, otherwise ONLYOFFICE Apps cannot connect to them. If the dependencies were deployed another way, pass your own connection parameters.
+
 ## Expose ONLYOFFICE Apps via HTTP
 
 To expose ONLYOFFICE Apps via the Gateway API over HTTP, set the `gateway.enabled` and the `gateway.host` parameters:
@@ -70,7 +72,7 @@ After that, ONLYOFFICE Apps will be available at `https://your-domain-name/`.
     --set crds.keep=false \
     --set config.enableGatewayAPI=true
   ```
-  If cert-manager is already installed as described in [DEPENDENCIES.md](./DEPENDENCIES.md), the command upgrades the existing release and enables Gateway API support in it.
+  If cert-manager is already installed as described in [DEPENDENCIES.md](./DEPENDENCIES.md), the command upgrades the existing release and enables Gateway API support in it. If cert-manager was installed with other settings or a newer version, keep them: set `--version` to the installed version and add `--reset-then-reuse-values` (Helm 3.14+).
 
 Note: Install the Gateway API CRDs (see [Prerequisites](#prerequisites)) before cert-manager, or restart cert-manager afterwards — it only checks for Gateway API support on startup.
 
