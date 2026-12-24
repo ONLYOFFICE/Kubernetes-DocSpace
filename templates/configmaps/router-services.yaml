@@ -23,7 +23,7 @@ data:
     ~^/meet/[^?]*\?(.*&)?v= "";
     ~^/meet/ "no-cache, no-transform";
   server-meet.conf: |-
-    {{- range list "sign-in" "home" "meeting" "meeting/invite" "meeting/settings" "token" "session-token" }}
+    {{- range list "sign-in" "home" "meeting" "meeting/invite" "meeting/settings" "token" "session-token" "recordings/deliver" "recordings/status" "transcripts" "transcripts/deliver" }}
     location = /gate/v1/{{ . }} {
         proxy_pass {{ $gate }};
     }
@@ -31,7 +31,7 @@ data:
     location = /meet {
         # Relative: the scheme and port of the Router are not the ones browsers use
         absolute_redirect off;
-        return 301 /meet/;
+        return 301 /meet/$is_args$args;
     }
     location ^~ /meet/ {
         proxy_pass http://{{ .Values.connections.meetHost }}:{{ .Values.meet.containerPorts.app }};
@@ -44,11 +44,12 @@ data:
     location = /chat {
         # Relative: the scheme and port of the Router are not the ones browsers use
         absolute_redirect off;
-        return 301 /chat/;
+        return 301 /chat/$is_args$args;
     }
     location ^~ /chat/ {
         rewrite ^/chat(/.*)$ $1 break;
-        client_max_body_size {{ .Values.chat.env.maxFileSizeMB }}m;
+        # 1 MB more than the largest file: the request also has its own headers
+        client_max_body_size {{ add (int .Values.chat.env.maxFileSizeMB) 1 }}m;
         proxy_pass http://{{ .Values.connections.chatHost }}:{{ .Values.chat.containerPorts.app }};
         proxy_read_timeout 1h;
     }

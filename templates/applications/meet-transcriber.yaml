@@ -1,0 +1,74 @@
+{{- if include "docspace.meet.transcripts" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meet-transcriber
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet-transcriber
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meet-transcriber
+      {{- if .Values.commonLabels }}
+      {{- include "docspace.labels.commonLabels" . | trim | nindent 6 }}
+      {{- end }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: meet-transcriber
+        {{- if .Values.commonLabels }}
+        {{- include "docspace.labels.commonLabels" . | trim | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations .Values.meet.transcripts.transcriber.podAnnotations }}
+      {{- $dictValue := default .Values.podAnnotations .Values.meet.transcripts.transcriber.podAnnotations }}
+      annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "docspace.meet.podSpec" (dict "context" $ "service" .Values.meet.transcripts.transcriber) | nindent 6 }}
+      containers:
+      - name: meet-transcriber
+        image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
+        imagePullPolicy: {{ .Values.meet.image.pullPolicy }}
+        resources: {{- toYaml .Values.meet.transcripts.transcriber.resources | nindent 10 }}
+        env:
+        - name: TZ
+          value: UTC
+        - name: MEET_SERVICE
+          value: transcriber
+        - name: MEET_TRANSCRIBER_GATE_URL
+          value: "http://{{ .Values.connections.meetGateHost }}:{{ .Values.meet.gate.containerPorts.app }}"
+        - name: MEET_TRANSCRIBER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_TRANSCRIBER_TOKEN
+        - name: MEET_TRANSCRIBER_LANGUAGE
+          value: {{ .Values.meet.transcripts.language | quote }}
+        - name: MEET_TRANSCRIBER_MAX_MINUTES
+          value: {{ .Values.meet.transcripts.maxVideoMinutes | quote }}
+        - name: MEET_TRANSCRIBER_CPUS
+          value: {{ .Values.meet.transcripts.transcriber.cpus | quote }}
+        - name: MEET_TRANSCRIBER_MODELS_URL
+          value: {{ .Values.meet.transcripts.modelsURL | quote }}
+        {{- with .Values.meet.transcripts.transcriber.extraEnvVars }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        volumeMounts:
+        - name: meet-data
+          mountPath: /models
+          subPath: models
+      volumes:
+      - name: meet-data
+        persistentVolumeClaim:
+          claimName: {{ include "docspace.meet.persistence.name" . }}
+{{- end }}

@@ -31,13 +31,53 @@ data:
         config.portalSessionToken = '/gate/v1/session-token';
         // the meetings page is for the portal's people: a person without a session signs in first
         config.portalSignInUrl = '/login?referenceUrl=%2Fmeet%2F';
+        // the page after "Leave" of a recorded meeting has the gate save the recording into the portal
+        config.portalRecordings = '/gate/v1/recordings';
         // a portal's meeting is entered by the portal's session or a moderator's leave, never by a password
         config.securityUi = Object.assign({}, config.securityUi, { disableLobbyPassword: true, enableLobbyLock: true });
+    {{- if include "docspace.meet.recording" . }}
+    } else if (location.host === '{{ .Values.connections.meetHost }}:{{ .Values.meet.containerPorts.app }}') {
+        // the recorder opens /<tenant>/<room> inside the cluster
+        config.bosh = '/' + subdir + 'http-bind';
+        config.websocket = 'ws://' + location.host + '/' + subdir + 'xmpp-websocket';
+        // who is in the meeting, for the names in its transcript: told to the gate after each change
+        const people = {};
+        let told = '';
+
+        setInterval(() => {
+            const room = window.APP?.conference?._room;
+            const meeting = room?.getMeetingUniqueId?.();
+
+            if (!meeting) {
+                return;
+            }
+            room.getParticipants().forEach(p => {
+                people[p.getId()] = p.getDisplayName() || people[p.getId()] || '';
+            });
+            const body = JSON.stringify({ meeting, path: location.pathname, people });
+
+            if (body !== told) {
+                fetch('http://{{ .Values.connections.meetGateHost }}:{{ .Values.meet.gate.containerPorts.internal }}/gate/v1/recordings/people', { method: 'POST', mode: 'no-cors', body })
+                    .then(() => {
+                        told = body;
+                    }, () => undefined);
+            }
+        }, 2000);
+    {{- end }}
     }
   # Appended to the interface_config.js of the meeting
   custom-interface_config.js: |-
     /* global interfaceConfig */
     interfaceConfig.SHOW_JITSI_WATERMARK = false;
+  {{- if include "docspace.meet.tracks" . }}
+  # Included by the focus: where the bridge sends the sound of each participant while a recorder is in the meeting
+  custom-jicofo.conf: |-
+    jicofo {
+      transcription {
+        url-template = "ws://meet-tracks.{{ include "docspace.namespace" . }}.svc.{{ .Values.connections.clusterDomain }}:8989/record/{{ "{{MEETING_ID}}" }}"
+      }
+    }
+  {{- end }}
   # Included by the web server of the meeting server: the routes of the gate and the meetings under /meet/
   custom-meet.conf: |-
     {{- range list "authorize" "token" "embedder" }}

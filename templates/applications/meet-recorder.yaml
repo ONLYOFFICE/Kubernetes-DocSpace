@@ -1,0 +1,110 @@
+{{- if include "docspace.meet.recording" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meet-recorder
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet-recorder
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.meet.recording.recorder.replicas }}
+  selector:
+    matchLabels:
+      app: meet-recorder
+      {{- if .Values.commonLabels }}
+      {{- include "docspace.labels.commonLabels" . | trim | nindent 6 }}
+      {{- end }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: meet-recorder
+        {{- if .Values.commonLabels }}
+        {{- include "docspace.labels.commonLabels" . | trim | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations .Values.meet.recording.recorder.podAnnotations }}
+      {{- $dictValue := default .Values.podAnnotations .Values.meet.recording.recorder.podAnnotations }}
+      annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "docspace.meet.podSpec" (dict "context" $ "service" .Values.meet.recording.recorder) | nindent 6 }}
+      containers:
+      - name: meet-recorder
+        image: {{ include "docspace.imageRegistry" (list . .Values.meet.recording.recorder.image.registry) }}{{ .Values.meet.recording.recorder.image.repository }}:{{ .Values.meet.recording.recorder.image.tag }}
+        imagePullPolicy: {{ .Values.meet.recording.recorder.image.pullPolicy }}
+        resources: {{- toYaml .Values.meet.recording.recorder.resources | nindent 10 }}
+        {{- $origin := printf "http://%s:%d" .Values.connections.meetHost (int .Values.meet.containerPorts.app) }}
+        env:
+        - name: TZ
+          value: UTC
+        - name: DISPLAY
+          value: ":0"
+        - name: ENABLE_RECORDING
+          value: "1"
+        # Each recorder needs a name of its own
+        - name: JIBRI_INSTANCE_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: XMPP_SERVER
+          value: {{ .Values.connections.meetHost | quote }}
+        - name: JIBRI_XMPP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_RECORDER_PASSWORD
+        - name: JIBRI_RECORDER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_RECORDER_PASSWORD
+        # The recorder opens the meetings inside the cluster, custom-config.js of the meet ConfigMap knows this address
+        - name: PUBLIC_URL
+          value: {{ $origin | quote }}
+        - name: CHROMIUM_FLAGS
+          value: "--use-fake-ui-for-media-stream,--start-maximized,--kiosk,--enabled,--autoplay-policy=no-user-gesture-required,--unsafely-treat-insecure-origin-as-secure={{ $origin }}"
+        - name: JIBRI_RECORDING_DIR
+          value: /recordings
+        - name: JIBRI_FINALIZE_RECORDING_SCRIPT_PATH
+          value: /scripts/recorder-finalize.sh
+        {{- if include "docspace.meet.tracks" . }}
+        - name: MEET_TRANSCRIPTS
+          value: "true"
+        {{- end }}
+        {{- with .Values.meet.recording.recorder.extraEnvVars }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        volumeMounts:
+        - name: meet-data
+          mountPath: /recordings
+          subPath: recordings
+        {{- if include "docspace.meet.tracks" . }}
+        - name: meet-data
+          mountPath: /tracks
+          subPath: tracks
+        {{- end }}
+        - name: scripts
+          mountPath: /scripts
+        - name: shm
+          mountPath: /dev/shm
+      volumes:
+      - name: meet-data
+        persistentVolumeClaim:
+          claimName: {{ include "docspace.meet.persistence.name" . }}
+      - name: scripts
+        configMap:
+          name: meet-recorder
+          defaultMode: 0755
+      # The browser of the recorder does not start with less than 2 GB. It counts towards the memory limit of the container
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 2Gi
+{{- end }}

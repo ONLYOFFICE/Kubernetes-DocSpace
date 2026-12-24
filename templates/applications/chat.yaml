@@ -119,7 +119,7 @@ spec:
               name: {{ template "docspace.chat.secretName" . }}
               key: CHAT_ADMIN_DATABASE_PASSWORD
         - name: CHAT_ROLE_PREFIX
-          value: {{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "chat") }}
+          value: {{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "chat") | quote }}
         - name: CHAT_MIGRATE_DATABASE_URL
           value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.chat.database }}"
       containers:

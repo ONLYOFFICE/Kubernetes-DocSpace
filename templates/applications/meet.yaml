@@ -109,6 +109,9 @@ spec:
           mkdir -p /config-volume/nginx
           cp /meet-config/custom-config.js /meet-config/custom-interface_config.js /config-volume/
           cp /meet-config/custom-meet.conf /config-volume/nginx/
+          {{- if include "docspace.meet.tracks" . }}
+          cp /meet-config/custom-jicofo.conf /config-volume/
+          {{- end }}
         volumeMounts:
         - name: meet-config
           mountPath: /config-volume
@@ -129,6 +132,10 @@ spec:
           name: app
         - containerPort: {{ .Values.meet.containerPorts.signal }}
           name: signal
+        {{- if include "docspace.meet.recording" . }}
+        - containerPort: 5222
+          name: xmpp
+        {{- end }}
         - containerPort: {{ .Values.meet.media.port }}
           name: media
           protocol: UDP
@@ -191,15 +198,36 @@ spec:
         - name: GLOBAL_MODULES
           value: muc_end_meeting
         - name: XMPP_MODULES
-          value: "muc_size,persistent_lobby"
+          value: "muc_size,persistent_lobby{{ if include "docspace.meet.recording" . }},cws_identity{{ end }}"
         - name: ENABLE_GUESTS
           value: "1"
         - name: XMPP_MUC_MODULES
-          value: "token_affiliation,token_lobby_autostart,token_lobby_bypass,moderator_succession"
+          value: "token_affiliation,token_lobby_autostart,token_lobby_bypass,moderator_succession{{ if include "docspace.meet.transcripts" . }},cws_tracks{{ end }}"
+        # The guests and the recorder join without a token
         - name: XMPP_MUC_CONFIGURATION
-          value: 'token_verification_allowlist = { "guest.meet.jitsi" }'
+          value: 'token_verification_allowlist = { "guest.meet.jitsi"; "hidden.meet.jitsi" }'
         - name: GLOBAL_CONFIG
           value: 'prosody_password_public_key_repo_url = "http://{{ include "docspace.meet.gate.fqdn" . }}:{{ .Values.meet.gate.containerPorts.internal }}/gate/v1/system-keys"'
+        {{- if include "docspace.meet.recording" . }}
+        # The recording into a file on the computer of the participant is off then
+        - name: ENABLE_RECORDING
+          value: "true"
+        - name: DISABLE_LOCAL_RECORDING
+          value: "true"
+        - name: JIBRI_XMPP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_RECORDER_PASSWORD
+        - name: JIBRI_RECORDER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ template "docspace.meet.secretName" . }}
+              key: MEET_RECORDER_PASSWORD
+        # It would empty the name that cws_identity gives
+        - name: PROSODY_ENABLE_RECORDING_METADATA
+          value: "0"
+        {{- end }}
         {{- with .Values.meet.extraEnvVars }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

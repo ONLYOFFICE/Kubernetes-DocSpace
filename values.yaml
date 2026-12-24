@@ -5842,6 +5842,8 @@ meet:
   publicURL: ""
   # meet.existingSecret The name of an existing secret with the passwords and keys of Meet
   # Must contain the keys `MEET_GATE_APP_PASSWORD`, `MEET_GATE_ADMIN_PASSWORD`, `login.key`, `system.key` (RSA private keys in PEM) and `room-names.key` (64 hexadecimal digits)
+  # The passwords become a part of a URL, so use only letters and digits in them
+  # Also `MEET_RECORDER_PASSWORD` if `meet.recording.enabled` is set to `true`, and `MEET_TRANSCRIBER_TOKEN` (32 letters and digits or more) if `meet.transcripts.enabled` is set to `true`
   # If not specified, a secret named `docspace-meet` with generated values will be created, the values are kept during upgrades
   # Specify it if the chart is rendered without access to the cluster (`helm template`, Argo CD), otherwise the values change at every rendering
   existingSecret: ""
@@ -5885,6 +5887,150 @@ meet:
       # meet.media.gateway.parentRefs An array of parentRefs with the UDP listener of an external Gateway
       # Required if `gateway.external.parentRefs` is set. The chart adds no listener then
       parentRefs: []
+  # The recording of the meetings on the server. A recording is saved into the room of the meeting or into the documents of the person who started it
+  recording:
+    # meet.recording.enabled Enables the recording on the server. The recording into a file on the computer of the participant is off then
+    enabled: false
+    # The recorder opens the meeting in its own browser and writes an .mp4
+    recorder:
+      # meet.recording.recorder.replicas Number of the recorders. One recorder records one meeting at a time
+      replicas: 1
+      image:
+        # meet.recording.recorder.image.registry Meet recorder container image registry
+        registry: ""
+        # meet.recording.recorder.image.repository Meet recorder container image repository
+        repository: ghcr.io/jitsi/jibri
+        # meet.recording.recorder.image.tag Meet recorder container image tag
+        tag: stable-11509-1
+        # meet.recording.recorder.image.pullPolicy Meet recorder container image pull policy
+        pullPolicy: IfNotPresent
+      # meet.recording.recorder.podAnnotations Map of annotations to add to the Meet recorder pod
+      podAnnotations: {}
+      # meet.recording.recorder.nodeAffinity Node affinity rules for Meet recorder Pod scheduling by nodes
+      nodeAffinity: {}
+      # meet.recording.recorder.nodeSelector Node labels for Meet recorder pod assignment
+      # If set to, it takes priority over the `nodeSelector`
+      nodeSelector: {}
+      # meet.recording.recorder.tolerations Tolerations for Meet recorder pod assignment
+      # If set to, it takes priority over the `tolerations`
+      tolerations: []
+      # meet.recording.recorder.resources.requests The requested resources for the Meet recorder container
+      # meet.recording.recorder.resources.limits The resources limits for the Meet recorder container
+      resources:
+        requests:
+          memory: "2Gi"
+          cpu: "1000m"
+        limits:
+          memory: "6Gi"
+          cpu: "3000m"
+      ## meet.recording.recorder.extraEnvVars An array with extra env variables for the Meet recorder container
+      extraEnvVars: []
+    # Keeps the sound of each participant of a recorded meeting, for the names in its transcript
+    # Installed if `meet.transcripts.enabled` is set to `true` too
+    tracks:
+      image:
+        # meet.recording.tracks.image.registry Meet tracks container image registry
+        registry: ""
+        # meet.recording.tracks.image.repository Meet tracks container image repository
+        # The image is set by its digest: the repository ends with `@sha256`, and the tag is the digest
+        repository: jitsi/jitsi-multitrack-recorder@sha256
+        # meet.recording.tracks.image.tag Meet tracks container image tag
+        tag: 92ed82c7e5a4c55b79af60295e067fd1765c40ad4042c5035080d38ea61ce404
+        # meet.recording.tracks.image.pullPolicy Meet tracks container image pull policy
+        pullPolicy: IfNotPresent
+      # meet.recording.tracks.podAnnotations Map of annotations to add to the Meet tracks pod
+      podAnnotations: {}
+      # meet.recording.tracks.nodeAffinity Node affinity rules for Meet tracks Pod scheduling by nodes
+      nodeAffinity: {}
+      # meet.recording.tracks.nodeSelector Node labels for Meet tracks pod assignment
+      # If set to, it takes priority over the `nodeSelector`
+      nodeSelector: {}
+      # meet.recording.tracks.tolerations Tolerations for Meet tracks pod assignment
+      # If set to, it takes priority over the `tolerations`
+      tolerations: []
+      # meet.recording.tracks.resources.requests The requested resources for the Meet tracks container
+      # meet.recording.tracks.resources.limits The resources limits for the Meet tracks container
+      resources:
+        requests:
+          memory: "256Mi"
+          cpu: "100m"
+        limits:
+          memory: "512Mi"
+          cpu: "1000m"
+      ## meet.recording.tracks.extraEnvVars An array with extra env variables for the Meet tracks container
+      extraEnvVars: []
+  # The transcripts of the videos of the portals, made by the models of Meet itself: nothing is sent to other services
+  transcripts:
+    # meet.transcripts.enabled Enables the transcripts
+    # The first transcript downloads the speech models (2.5 GB) from `meet.transcripts.modelsURL`
+    enabled: false
+    # meet.transcripts.language The language of all videos: `ru` or `en`. If empty, it is detected
+    language: ""
+    # meet.transcripts.modelsURL Where the speech models are downloaded from. If empty, https://huggingface.co
+    modelsURL: ""
+    # meet.transcripts.concurrent Number of videos transcribed at a time over all portals
+    concurrent: 1
+    # meet.transcripts.portalQueue Number of videos of a portal in the queue
+    portalQueue: 5
+    # meet.transcripts.maxVideoMB The largest video, in MB
+    maxVideoMB: 4096
+    # meet.transcripts.maxQueueMB The size of all waiting videos, in MB. They are kept in the volume of `meet.persistence`
+    maxQueueMB: 20480
+    # meet.transcripts.maxVideoMinutes The longest video, in minutes
+    maxVideoMinutes: 240
+    # The transcriber uses the image of Meet. It runs in a Pod of its own, so that it does not take memory from the meetings
+    transcriber:
+      # meet.transcripts.transcriber.cpus Number of CPUs that the transcriber uses
+      cpus: 2
+      # meet.transcripts.transcriber.podAnnotations Map of annotations to add to the Meet transcriber pod
+      podAnnotations: {}
+      # meet.transcripts.transcriber.nodeAffinity Node affinity rules for Meet transcriber Pod scheduling by nodes
+      nodeAffinity: {}
+      # meet.transcripts.transcriber.nodeSelector Node labels for Meet transcriber pod assignment
+      # If set to, it takes priority over the `nodeSelector`
+      nodeSelector: {}
+      # meet.transcripts.transcriber.tolerations Tolerations for Meet transcriber pod assignment
+      # If set to, it takes priority over the `tolerations`
+      tolerations: []
+      # meet.transcripts.transcriber.resources.requests The requested resources for the Meet transcriber container
+      # meet.transcripts.transcriber.resources.limits The resources limits for the Meet transcriber container
+      resources:
+        requests:
+          memory: "1Gi"
+          cpu: "500m"
+        limits:
+          memory: "4Gi"
+          cpu: "2000m"
+      ## meet.transcripts.transcriber.extraEnvVars An array with extra env variables for the Meet transcriber container
+      extraEnvVars: []
+  # The volume with the recordings, the queue of the transcripts and the speech models
+  # Used if `meet.recording.enabled` or `meet.transcripts.enabled` is set to `true`
+  persistence:
+    # meet.persistence.existingClaim The name of an existing PVC. If not set, a PVC named `meet-data` will be created
+    existingClaim: ""
+    # meet.persistence.annotations Defines annotations that will be additionally added to the `meet-data` PVC
+    annotations: {}
+    # meet.persistence.storageClass PVC Storage Class
+    storageClass: "nfs"
+    # meet.persistence.accessModes PVC access modes. Several Pods use the volume, so it must be `ReadWriteMany`
+    accessModes:
+    - ReadWriteMany
+    # meet.persistence.size PVC Storage Request
+    # Recordings that nobody came back for are deleted after 7 days
+    size: 50Gi
+    prepareVolume:
+      # meet.persistence.prepareVolume.enabled Make the directories of the volume and give them to UID `1000`. The initContainer runs as root
+      # If disabled, the `recordings`, `tracks`, `transcripts` and `models` directories writable by this UID must already exist
+      enabled: true
+      # meet.persistence.prepareVolume.resources.requests The requested resources for the prepare-volume container
+      # meet.persistence.prepareVolume.resources.limits The resources limits for the prepare-volume container
+      resources:
+        requests:
+          memory: "64Mi"
+          cpu: "50m"
+        limits:
+          memory: "256Mi"
+          cpu: "500m"
   env:
     # meet.env.maxParticipants The largest number of participants of a meeting
     maxParticipants: "500"
@@ -5943,7 +6089,7 @@ meet:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-meet
     # meet.image.tag Meet container image tag
-    tag: 8746cc4d51
+    tag: 86faed6c98
     # meet.image.pullPolicy Meet container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Meet Pod
@@ -5968,9 +6114,9 @@ meet:
     capabilities:
       drop: ["ALL"]
   containerPorts:
-    # meet.containerPorts.app Meet web server container port
+    # meet.containerPorts.app Meet web server container port. The port is fixed in the image, the parameter does not change it
     app: 8000
-    # meet.containerPorts.signal Meet signalling server container port
+    # meet.containerPorts.signal Meet signalling server container port. The port is fixed in the image, the parameter does not change it
     signal: 5280
   # Probe used for the Meet container: startup, readiness and liveness probes
   # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
@@ -6129,9 +6275,9 @@ meet:
       capabilities:
         drop: ["ALL"]
     containerPorts:
-      # meet.gate.containerPorts.app Meet Gate container port
+      # meet.gate.containerPorts.app Meet Gate container port. The port is fixed in the image, the parameter does not change it
       app: 8100
-      # meet.gate.containerPorts.internal Meet Gate container port for the requests of the meeting server
+      # meet.gate.containerPorts.internal Meet Gate container port for the requests of the meeting server. The port is fixed in the image, the parameter does not change it
       internal: 8101
     # Probe used for the Meet Gate container: startup, readiness and liveness probes
     # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
@@ -6199,6 +6345,7 @@ chat:
   enabled: false
   # chat.existingSecret The name of an existing secret with the passwords of Chat
   # Must contain the keys `CHAT_APP_DATABASE_PASSWORD`, `CHAT_ADMIN_DATABASE_PASSWORD` and `CHAT_ADMIN_TOKEN`
+  # The passwords become a part of a URL, so use only letters and digits in them
   # If not specified, a secret named `docspace-chat` with generated values will be created, the values are kept during upgrades
   # Specify it if the chart is rendered without access to the cluster (`helm template`, Argo CD), otherwise the values change at every rendering
   existingSecret: ""
@@ -6267,7 +6414,7 @@ chat:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-chat
     # chat.image.tag Chat container image tag
-    tag: b2935a21e5
+    tag: db7b368680
     # chat.image.pullPolicy Chat container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Chat Pod
@@ -6386,9 +6533,10 @@ postgresql:
   user: postgres
   # postgresql.password Password of the `postgresql.user`. It becomes a part of a URL, so use only letters and digits
   # If not specified, it will be generated. Not used if `postgresql.existingSecret` is set
+  # The installed PostgreSQL applies it only at the first start. To change it later, first run `ALTER ROLE` in the database
   password: ""
   # postgresql.existingSecret The name of an existing secret with the password of the `postgresql.user`
-  # Must contain the key specified in `postgresql.secretKeyName`
+  # Must contain the key specified in `postgresql.secretKeyName`. The password becomes a part of a URL, so use only letters and digits in it
   # If not specified, a secret named `docspace-postgresql` will be created, the generated password is kept during upgrades
   # Specify it if the chart is rendered without access to the cluster (`helm template`, Argo CD), otherwise the password changes at every rendering
   existingSecret: ""

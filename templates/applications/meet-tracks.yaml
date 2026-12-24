@@ -1,0 +1,79 @@
+{{- if include "docspace.meet.tracks" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meet-tracks
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet-tracks
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meet-tracks
+      {{- if .Values.commonLabels }}
+      {{- include "docspace.labels.commonLabels" . | trim | nindent 6 }}
+      {{- end }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: meet-tracks
+        {{- if .Values.commonLabels }}
+        {{- include "docspace.labels.commonLabels" . | trim | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations .Values.meet.recording.tracks.podAnnotations }}
+      {{- $dictValue := default .Values.podAnnotations .Values.meet.recording.tracks.podAnnotations }}
+      annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "docspace.meet.podSpec" (dict "context" $ "service" .Values.meet.recording.tracks) | nindent 6 }}
+      containers:
+      - name: meet-tracks
+        image: {{ include "docspace.imageRegistry" (list . .Values.meet.recording.tracks.image.registry) }}{{ .Values.meet.recording.tracks.image.repository }}:{{ .Values.meet.recording.tracks.image.tag }}
+        imagePullPolicy: {{ .Values.meet.recording.tracks.image.pullPolicy }}
+        resources: {{- toYaml .Values.meet.recording.tracks.resources | nindent 10 }}
+        ports:
+        - containerPort: 8989
+          name: tracks
+        readinessProbe:
+          tcpSocket:
+            port: tracks
+          periodSeconds: 20
+          timeoutSeconds: 6
+        env:
+        - name: TZ
+          value: UTC
+        - name: JMR_DIRECTORY
+          value: /tracks
+        - name: JMR_FORMAT
+          value: mka
+        - name: JMR_FINALIZE_SCRIPT
+          value: /scripts/tracks-done.sh
+        - name: JAVA_TOOL_OPTIONS
+          value: "-XX:MaxRAMPercentage=50"
+        {{- with .Values.meet.recording.tracks.extraEnvVars }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        volumeMounts:
+        - name: meet-data
+          mountPath: /tracks
+          subPath: tracks
+        - name: scripts
+          mountPath: /scripts
+      volumes:
+      - name: meet-data
+        persistentVolumeClaim:
+          claimName: {{ include "docspace.meet.persistence.name" . }}
+      - name: scripts
+        configMap:
+          name: meet-recorder
+          defaultMode: 0755
+{{- end }}

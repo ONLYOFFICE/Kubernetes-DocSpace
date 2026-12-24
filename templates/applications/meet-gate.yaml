@@ -93,6 +93,9 @@ spec:
       {{- with .Values.meet.gate.initContainers.custom }}
       {{- toYaml . | nindent 6 }}
       {{- end }}
+      {{- if and (or (include "docspace.meet.recording" .) (include "docspace.meet.transcripts" .)) .Values.meet.persistence.prepareVolume.enabled }}
+      {{- include "docspace.meet.prepareVolume" . | nindent 6 }}
+      {{- end }}
       # Creates the roles and applies pending changes of the schema. Restarts until the database accepts connections.
       # Only this container gets the password of the `postgresql.user`
       - name: migrate
@@ -120,7 +123,7 @@ spec:
               name: {{ template "docspace.meet.secretName" . }}
               key: MEET_GATE_ADMIN_PASSWORD
         - name: MEET_GATE_ROLE_PREFIX
-          value: {{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "meet") }}
+          value: {{ include "docspace.postgresql.rolePrefix" (dict "context" . "service" "meet") | quote }}
         - name: MEET_GATE_MIGRATE_DATABASE_URL
           value: "postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "docspace.postgresql.address" . }}/{{ .Values.meet.database }}"
       # The public keys are derived from the private keys of the Secret. The gate runs as UID 1000 and reads the keys as this user
@@ -229,6 +232,27 @@ spec:
           value: "true"
         - name: MEET_GATE_ROOM_NAME_KEY_FILE
           value: /keys/meet/room-names.key
+        {{- if include "docspace.meet.recording" . }}
+        - name: MEET_GATE_RECORDINGS_DIR
+          value: /recordings
+        {{- end }}
+        {{- if include "docspace.meet.transcripts" . }}
+        - name: MEET_GATE_TRANSCRIPTS_DIR
+          value: /transcripts
+        - name: MEET_GATE_TRANSCRIBER_TOKEN_FILE
+          value: /keys/transcriber/transcriber.token
+        # The transcriber is another Pod. The Router has no route to it, so it is not reachable from outside
+        - name: MEET_GATE_TRANSCRIBER_PUBLIC
+          value: "true"
+        - name: MEET_GATE_TRANSCRIPTS_CONCURRENT
+          value: {{ .Values.meet.transcripts.concurrent | quote }}
+        - name: MEET_GATE_TRANSCRIPTS_PORTAL_QUEUE
+          value: {{ .Values.meet.transcripts.portalQueue | quote }}
+        - name: MEET_GATE_TRANSCRIPTS_MAX_MB
+          value: {{ .Values.meet.transcripts.maxVideoMB | quote }}
+        - name: MEET_GATE_TRANSCRIPTS_DISK_MB
+          value: {{ .Values.meet.transcripts.maxQueueMB | quote }}
+        {{- end }}
         {{- if .Values.chat.enabled }}
         # The invitations to a meeting of a room are sent by the bot of the chat
         - name: MEET_GATE_CHAT_ADMIN_URL
@@ -257,6 +281,19 @@ spec:
           mountPath: /keys/shared
           readOnly: true
         {{- end }}
+        {{- if include "docspace.meet.recording" . }}
+        - name: meet-data
+          mountPath: /recordings
+          subPath: recordings
+        {{- end }}
+        {{- if include "docspace.meet.transcripts" . }}
+        - name: meet-data
+          mountPath: /transcripts
+          subPath: transcripts
+        - name: transcriber-token
+          mountPath: /keys/transcriber
+          readOnly: true
+        {{- end }}
       volumes:
       {{- with .Values.meet.gate.extraVolumes }}
       {{- toYaml . | nindent 6 }}
@@ -281,5 +318,18 @@ spec:
           items:
           - key: CHAT_ADMIN_TOKEN
             path: chat-admin.token
+      {{- end }}
+      {{- if or (include "docspace.meet.recording" .) (include "docspace.meet.transcripts" .) }}
+      - name: meet-data
+        persistentVolumeClaim:
+          claimName: {{ include "docspace.meet.persistence.name" . }}
+      {{- end }}
+      {{- if include "docspace.meet.transcripts" . }}
+      - name: transcriber-token
+        secret:
+          secretName: {{ template "docspace.meet.secretName" . }}
+          items:
+          - key: MEET_TRANSCRIBER_TOKEN
+            path: transcriber.token
       {{- end }}
 {{- end }}

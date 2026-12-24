@@ -1,7 +1,4 @@
 {{- if eq (include "docspace.postgresql.create" .) "true" }}
-{{- if eq .Values.meet.database .Values.chat.database }}
-{{- fail "meet.database and chat.database must be different" }}
-{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

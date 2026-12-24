@@ -558,9 +558,13 @@ Instead of `Application`, the parameter name should have the following values: `
 |----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
 | `meet.enabled`                                           | Enables Meet installation. See [Meet and Chat](#6-meet-and-chat-optional)                                        | `false`              |
 | `meet.publicURL`                                         | The origin of the portal, for example `https://apps.example.com`. Required if `meet.enabled` is set to `true`    | `""`                 |
-| `meet.existingSecret`                                    | The name of an existing secret with the passwords and keys of Meet. Must contain the keys `MEET_GATE_APP_PASSWORD`, `MEET_GATE_ADMIN_PASSWORD`, `login.key`, `system.key` (RSA private keys in PEM) and `room-names.key` (64 hexadecimal digits). If not specified, a secret named `docspace-meet` with generated values will be created | `""`                 |
+| `meet.existingSecret`                                    | The name of an existing secret with the passwords and keys of Meet. Must contain the keys `MEET_GATE_APP_PASSWORD`, `MEET_GATE_ADMIN_PASSWORD`, `login.key`, `system.key` (RSA private keys in PEM) and `room-names.key` (64 hexadecimal digits), only letters and digits in the passwords, also `MEET_RECORDER_PASSWORD` for the recording and `MEET_TRANSCRIBER_TOKEN` for the transcripts. If not specified, a secret named `docspace-meet` with generated values will be created | `""`                 |
 | `meet.database`                                          | Name of the Meet database in PostgreSQL. In an external PostgreSQL the database must already exist               | `gate`               |
 | `meet.rolePrefix`                                        | Prefix of the Meet roles in PostgreSQL: `<prefix>_app`, `<prefix>_admin`, `<prefix>_owner` and others. Set different prefixes for the installations that share an external PostgreSQL. Must not change after the first installation | `gate` |
+| `meet.image.registry`                                    | Meet container image registry                                                                                    | `""`                 |
+| `meet.image.repository`                                  | Meet container image repository                                                                                  | `onlyoffice/4testing-meet` |
+| `meet.image.tag`                                         | Meet container image tag                                                                                         | `86faed6c98`         |
+| `meet.image.pullPolicy`                                  | Meet container image pull policy                                                                                 | `IfNotPresent`       |
 | `meet.media.port`                                        | UDP port of the media. Must be open in the firewall                                                              | `10000`              |
 | `meet.media.advertiseIPs`                                | Comma-separated external addresses which browsers send the media to: those of the `meet-media` service or of the Gateway. Can be empty only with `meet.media.service.type=NodePort`, the address is found through STUN then | `""`                 |
 | `meet.media.allowEmptyAdvertiseIPs`                      | Do not require `meet.media.advertiseIPs`. For the first installation, while the external address is not known    | `false`              |
@@ -570,23 +574,83 @@ Instead of `Application`, the parameter name should have the following values: `
 | `meet.media.service.healthCheck.enabled`                 | Add the TCP port `meet.containerPorts.app` to the `meet-media` service, for load balancers that check the health through a TCP port of the service itself. Opens the web server of Meet to the clients of the load balancer, bypassing the Router | `false`              |
 | `meet.media.gateway.enabled`                             | Enable the creation of a UDPRoute and a UDP listener of the Gateway for the media. Used if `gateway.enabled` is set to `true` | `false`              |
 | `meet.media.gateway.parentRefs`                          | An array of `parentRefs` with the UDP listener of an external Gateway. Required if `gateway.external.parentRefs` is set | `[]`                 |
+| `meet.recording.enabled`                                 | Enables the recording on the server. The recording into a file on the computer of the participant is off then    | `false`              |
+| `meet.recording.recorder.replicas`                       | Number of the recorders. One recorder records one meeting at a time                                              | `1`                  |
+| `meet.recording.recorder.image.registry`                 | Meet recorder container image registry                                                                           | `""`                 |
+| `meet.recording.recorder.image.repository`               | Meet recorder container image repository                                                                         | `ghcr.io/jitsi/jibri` |
+| `meet.recording.recorder.image.tag`                      | Meet recorder container image tag                                                                                | `stable-11509-1`     |
+| `meet.recording.recorder.image.pullPolicy`               | Meet recorder container image pull policy                                                                        | `IfNotPresent`       |
+| `meet.recording.recorder.podAnnotations`                 | Map of annotations to add to the Meet recorder pod                                                               | `{}`                 |
+| `meet.recording.recorder.nodeAffinity`                   | Node affinity rules for Meet recorder Pod scheduling by nodes                                                    | `{}`                 |
+| `meet.recording.recorder.nodeSelector`                   | Node labels for Meet recorder pod assignment. If set to, it takes priority over the `nodeSelector`               | `{}`                 |
+| `meet.recording.recorder.tolerations`                    | Tolerations for Meet recorder pod assignment. If set to, it takes priority over the `tolerations`                | `[]`                 |
+| `meet.recording.recorder.resources.requests`             | The requested resources for the Meet recorder container                                                          | `memory: 2Gi, cpu: 1000m` |
+| `meet.recording.recorder.resources.limits`               | The resources limits for the Meet recorder container                                                             | `memory: 6Gi, cpu: 3000m` |
+| `meet.recording.recorder.extraEnvVars`                   | An array with extra env variables for the Meet recorder container                                                | `[]`                 |
+| `meet.recording.tracks.image.registry`                   | Meet tracks container image registry                                                                             | `""`                 |
+| `meet.recording.tracks.image.repository`                 | Meet tracks container image repository. The image is set by its digest: the repository ends with `@sha256`, and the tag is the digest | `jitsi/jitsi-multitrack-recorder@sha256` |
+| `meet.recording.tracks.image.tag`                        | Meet tracks container image tag                                                                                  | `92ed82c7e5a4c55b79af60295e067fd1765c40ad4042c5035080d38ea61ce404` |
+| `meet.recording.tracks.image.pullPolicy`                 | Meet tracks container image pull policy                                                                          | `IfNotPresent`       |
+| `meet.recording.tracks.podAnnotations`                   | Map of annotations to add to the Meet tracks pod                                                                 | `{}`                 |
+| `meet.recording.tracks.nodeAffinity`                     | Node affinity rules for Meet tracks Pod scheduling by nodes                                                      | `{}`                 |
+| `meet.recording.tracks.nodeSelector`                     | Node labels for Meet tracks pod assignment. If set to, it takes priority over the `nodeSelector`                 | `{}`                 |
+| `meet.recording.tracks.tolerations`                      | Tolerations for Meet tracks pod assignment. If set to, it takes priority over the `tolerations`                  | `[]`                 |
+| `meet.recording.tracks.resources.requests`               | The requested resources for the Meet tracks container                                                            | `memory: 256Mi, cpu: 100m` |
+| `meet.recording.tracks.resources.limits`                 | The resources limits for the Meet tracks container                                                               | `memory: 512Mi, cpu: 1000m` |
+| `meet.recording.tracks.extraEnvVars`                     | An array with extra env variables for the Meet tracks container                                                  | `[]`                 |
+| `meet.transcripts.enabled`                               | Enables the transcripts. The first transcript downloads the speech models (2.5 GB) from `meet.transcripts.modelsURL` | `false`              |
+| `meet.transcripts.language`                              | The language of all videos: `ru` or `en`. If empty, it is detected                                               | `""`                 |
+| `meet.transcripts.modelsURL`                             | Where the speech models are downloaded from. If empty, https://huggingface.co                                    | `""`                 |
+| `meet.transcripts.concurrent`                            | Number of videos transcribed at a time over all portals                                                          | `1`                  |
+| `meet.transcripts.portalQueue`                           | Number of videos of a portal in the queue                                                                        | `5`                  |
+| `meet.transcripts.maxVideoMB`                            | The largest video, in MB                                                                                         | `4096`               |
+| `meet.transcripts.maxQueueMB`                            | The size of all waiting videos, in MB. They are kept in the volume of `meet.persistence`                         | `20480`              |
+| `meet.transcripts.maxVideoMinutes`                       | The longest video, in minutes                                                                                    | `240`                |
+| `meet.transcripts.transcriber.cpus`                      | Number of CPUs that the transcriber uses                                                                         | `2`                  |
+| `meet.transcripts.transcriber.podAnnotations`            | Map of annotations to add to the Meet transcriber pod                                                            | `{}`                 |
+| `meet.transcripts.transcriber.nodeAffinity`              | Node affinity rules for Meet transcriber Pod scheduling by nodes                                                 | `{}`                 |
+| `meet.transcripts.transcriber.nodeSelector`              | Node labels for Meet transcriber pod assignment. If set to, it takes priority over the `nodeSelector`            | `{}`                 |
+| `meet.transcripts.transcriber.tolerations`               | Tolerations for Meet transcriber pod assignment. If set to, it takes priority over the `tolerations`             | `[]`                 |
+| `meet.transcripts.transcriber.resources.requests`        | The requested resources for the Meet transcriber container                                                       | `memory: 1Gi, cpu: 500m` |
+| `meet.transcripts.transcriber.resources.limits`          | The resources limits for the Meet transcriber container                                                          | `memory: 4Gi, cpu: 2000m` |
+| `meet.transcripts.transcriber.extraEnvVars`              | An array with extra env variables for the Meet transcriber container                                             | `[]`                 |
+| `meet.persistence.existingClaim`                         | The name of an existing PVC. If not set, a PVC named `meet-data` will be created                                 | `""`                 |
+| `meet.persistence.annotations`                           | Defines annotations that will be additionally added to the `meet-data` PVC                                       | `{}`                 |
+| `meet.persistence.storageClass`                          | PVC Storage Class                                                                                                | `nfs`                |
+| `meet.persistence.accessModes`                           | PVC access modes. Several Pods use the volume, so it must be `ReadWriteMany`                                     | `ReadWriteMany`      |
+| `meet.persistence.size`                                  | PVC Storage Request. Recordings that nobody came back for are deleted after 7 days                               | `50Gi`               |
+| `meet.persistence.prepareVolume.enabled`                 | Make the directories of the volume and give them to UID `1000`. The initContainer runs as root. If disabled, the `recordings`, `tracks`, `transcripts` and `models` directories writable by this UID must already exist | `true`               |
+| `meet.persistence.prepareVolume.resources.requests`      | The requested resources for the prepare-volume container                                                         | `memory: 64Mi, cpu: 50m` |
+| `meet.persistence.prepareVolume.resources.limits`        | The resources limits for the prepare-volume container                                                            | `memory: 256Mi, cpu: 500m` |
 | `meet.env.maxParticipants`                               | The largest number of participants of a meeting                                                                  | `500`                |
 | `meet.initContainers.custom`                             | Custom Meet initContainers parameters. `meet.gate`, `chat` and `postgresql` have the same parameter              | `[]`                 |
-| `meet.containerPorts.app`                                | Meet web server container port                                                                                   | `8000`               |
-| `meet.containerPorts.signal`                             | Meet signalling server container port                                                                            | `5280`               |
-| `meet.gate.containerPorts.app`                           | Meet Gate container port                                                                                         | `8100`               |
-| `meet.gate.containerPorts.internal`                      | Meet Gate container port for the requests of the meeting server                                                  | `8101`               |
+| `meet.initContainers.prepareConfig.resources.requests`   | The requested resources for the initContainer that prepares the configuration of Meet                            | `memory: 64Mi, cpu: 50m` |
+| `meet.initContainers.prepareConfig.resources.limits`     | The resources limits for the initContainer that prepares the configuration of Meet                               | `memory: 256Mi, cpu: 500m` |
+| `meet.containerPorts.app`                                | Meet web server container port. The port is fixed in the image, the parameter does not change it                 | `8000`               |
+| `meet.containerPorts.signal`                             | Meet signalling server container port. The port is fixed in the image, the parameter does not change it          | `5280`               |
+| `meet.gate.containerPorts.app`                           | Meet Gate container port. The port is fixed in the image, the parameter does not change it                       | `8100`               |
+| `meet.gate.containerPorts.internal`                      | Meet Gate container port for the requests of the meeting server. The port is fixed in the image, the parameter does not change it | `8101`               |
 | `meet.gate.initContainers.prepareKeys.containerSecurityContext.enabled` | Enable security context for the initContainer that prepares the signing keys                                     | `true`               |
+| `meet.gate.initContainers.prepareKeys.resources.requests` | The requested resources for the initContainer that prepares the signing keys                                     | `memory: 64Mi, cpu: 50m` |
+| `meet.gate.initContainers.prepareKeys.resources.limits`  | The resources limits for the initContainer that prepares the signing keys                                        | `memory: 256Mi, cpu: 500m` |
+| `meet.gate.initContainers.migrate.resources.requests`    | The requested resources for the initContainer that applies the migrations of Meet Gate                           | `memory: 64Mi, cpu: 50m` |
+| `meet.gate.initContainers.migrate.resources.limits`      | The resources limits for the initContainer that applies the migrations of Meet Gate                              | `memory: 1Gi, cpu: 1000m` |
 
 ### ONLYOFFICE Apps Chat Application additional parameters
 
 | Parameter                                                | Description                                                                                                     | Default              |
 |----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|----------------------|
 | `chat.enabled`                                           | Enables Chat installation. See [Meet and Chat](#6-meet-and-chat-optional)                                        | `false`              |
-| `chat.existingSecret`                                    | The name of an existing secret with the passwords of Chat. Must contain the keys `CHAT_APP_DATABASE_PASSWORD`, `CHAT_ADMIN_DATABASE_PASSWORD` and `CHAT_ADMIN_TOKEN`. If not specified, a secret named `docspace-chat` with generated values will be created | `""`                 |
+| `chat.existingSecret`                                    | The name of an existing secret with the passwords of Chat. Must contain the keys `CHAT_APP_DATABASE_PASSWORD`, `CHAT_ADMIN_DATABASE_PASSWORD` and `CHAT_ADMIN_TOKEN`, only letters and digits in the passwords. If not specified, a secret named `docspace-chat` with generated values will be created | `""`                 |
 | `chat.database`                                          | Name of the Chat database in PostgreSQL. In an external PostgreSQL the database must already exist               | `chat`               |
 | `chat.rolePrefix`                                        | Prefix of the Chat roles in PostgreSQL: `<prefix>_app`, `<prefix>_admin`, `<prefix>_owner` and others. Set different prefixes for the installations that share an external PostgreSQL. Must not change after the first installation | `chat` |
+| `chat.image.registry`                                    | Chat container image registry                                                                                    | `""`                 |
+| `chat.image.repository`                                  | Chat container image repository                                                                                  | `onlyoffice/4testing-chat` |
+| `chat.image.tag`                                         | Chat container image tag                                                                                         | `db7b368680`         |
+| `chat.image.pullPolicy`                                  | Chat container image pull policy                                                                                 | `IfNotPresent`       |
 | `chat.env.maxFileSizeMB`                                 | The largest size of an attached file in MiB                                                                      | `50`                 |
+| `chat.initContainers.migrate.resources.requests`         | The requested resources for the initContainer that applies the migrations of Chat                                | `memory: 64Mi, cpu: 50m` |
+| `chat.initContainers.migrate.resources.limits`           | The resources limits for the initContainer that applies the migrations of Chat                                   | `memory: 512Mi, cpu: 500m` |
 | `chat.containerPorts.app`                                | Chat container port                                                                                              | `8080`               |
 | `chat.containerPorts.admin`                              | Chat container port of the control plane, for the requests of Meet Gate                                          | `8081`               |
 | `chat.persistence.existingClaim`                         | The name of the existing PVC for storing the files attached in Chat. If not specified, a PVC will be created     | `""`                 |
@@ -603,9 +667,13 @@ Instead of `Application`, the parameter name should have the following values: `
 | `postgresql.host`                                        | The IP address or the name of the external PostgreSQL host                                                       | `""`                 |
 | `postgresql.port`                                        | The external PostgreSQL server port number                                                                       | `5432`               |
 | `postgresql.user`                                        | Database user who creates the roles and applies the schemas of Meet and Chat. In an external PostgreSQL, a role with `CREATEROLE` that owns the `meet.database` and `chat.database` databases is enough, a superuser is not needed | `postgres`           |
-| `postgresql.password`                                    | Password of the `postgresql.user`, only letters and digits. If not specified, it will be generated. Not used if `postgresql.existingSecret` is set | `""`                 |
-| `postgresql.existingSecret`                              | The name of an existing secret with the password of the `postgresql.user`. If not specified, a secret named `docspace-postgresql` will be created | `""`                 |
+| `postgresql.password`                                    | Password of the `postgresql.user`, only letters and digits. If not specified, it will be generated. Not used if `postgresql.existingSecret` is set. The installed PostgreSQL applies it only at the first start, to change it later first run `ALTER ROLE` in the database | `""`                 |
+| `postgresql.existingSecret`                              | The name of an existing secret with the password of the `postgresql.user`, only letters and digits. If not specified, a secret named `docspace-postgresql` will be created | `""`                 |
 | `postgresql.secretKeyName`                               | The name of the key that contains the password of the `postgresql.user`                                          | `POSTGRES_PASSWORD`  |
+| `postgresql.image.registry`                              | PostgreSQL container image registry                                                                              | `""`                 |
+| `postgresql.image.repository`                            | PostgreSQL container image repository                                                                            | `postgres`           |
+| `postgresql.image.tag`                                   | PostgreSQL container image tag                                                                                   | `16-alpine`          |
+| `postgresql.image.pullPolicy`                            | PostgreSQL container image pull policy                                                                           | `IfNotPresent`       |
 | `postgresql.persistence.existingClaim`                   | The name of the existing PVC for storing the databases. If not specified, a PVC will be created                  | `""`                 |
 | `postgresql.persistence.annotations`                     | Defines annotations that will be additionally added to PostgreSQL PVC                                            | `{}`                 |
 | `postgresql.persistence.storageClass`                    | PVC Storage Class for PostgreSQL volume                                                                          | `nfs`                |
@@ -1173,7 +1241,7 @@ $ helm upgrade --install [RELEASE_NAME] -f values.yaml onlyoffice/apps \
   --set chat.enabled=true
 ```
 
-After that, turn on the "Meet" and "Chat" plugins in the portal: `Settings > Integration > Plugins`.
+After that, turn on the "Meet" and "Chat" plugins in the portal: `Developer Tools > Plugin SDK`.
 
 What they need:
 
@@ -1219,9 +1287,20 @@ spec:
 
 > **Note:** The address must be an IP address that does not change. On AWS, a Network Load Balancer has a DNS name, so assign Elastic IP addresses to it with the `service.beta.kubernetes.io/aws-load-balancer-eip-allocations` annotation, and check its health through a TCP port, for example `service.beta.kubernetes.io/aws-load-balancer-healthcheck-port: "8000"` with the `ip` target type.
 
+#### Recording and transcripts
+
+By default, a recording of a meeting is a file on the computer of the person who makes it. To record on the server and save the recording into the portal, set `meet.recording.enabled=true`. To make text of videos ("Make a transcript" in the menu of a video), set `meet.transcripts.enabled=true`. With both, the transcript of a recorded meeting says who spoke.
+
+- One recorder records one meeting at a time and takes about 2 CPUs and 2-4 GB of memory while it does, and 2 GB more for `/dev/shm`. For several recordings at a time, increase `meet.recording.recorder.replicas`.
+- A recording is saved with the portal session of the person who started it: when they leave the meeting or next open one. After 7 days without them it is deleted.
+- The recordings, the queue of the transcripts and the speech models are in one volume, `meet.persistence`. Several Pods use it, so it must be `ReadWriteMany`.
+- The transcriber runs in a Pod of its own. The first transcript downloads the speech models (2.5 GB), set `meet.transcripts.modelsURL` if the cluster has no access to https://huggingface.co.
+- If `meet.existingSecret` is set, add the `MEET_RECORDER_PASSWORD` and `MEET_TRANSCRIBER_TOKEN` keys to the secret first.
+- The people in a meeting should know that it is recorded and may be transcribed.
+
 #### Database
 
-Meet and Chat keep their data in one PostgreSQL, each in its own database. By default, the chart installs it together with the first of them. To use an external PostgreSQL, create the databases in it:
+Meet and Chat keep their data in one PostgreSQL, each in its own database. By default, the chart installs it together with the first of them. To use an external PostgreSQL, create the databases in it. The migrations of Meet and Chat run as the user that owns them (`postgresql.user`), it does not have to be a superuser:
 
 ```sql
 CREATE ROLE apps LOGIN CREATEROLE PASSWORD '<PASSWORD>';
@@ -1229,9 +1308,7 @@ CREATE DATABASE gate OWNER apps;
 CREATE DATABASE chat OWNER apps;
 ```
 
-The migrations of Meet and Chat run as this user (`postgresql.user`). It does not have to be a superuser.
-
-and set the parameters:
+And set the parameters:
 
 ```bash
 --set postgresql.enabled=false \
@@ -1250,6 +1327,13 @@ meet:
 chat:
   rolePrefix: docspace_com_chat
   database: docspace_com_chat
+```
+
+Create the databases of each further installation too, owned by its `postgresql.user`:
+
+```sql
+CREATE DATABASE docspace_com_gate OWNER apps;
+CREATE DATABASE docspace_com_chat OWNER apps;
 ```
 
 Do not change the prefixes after that: the migrations check the owner of the schema.

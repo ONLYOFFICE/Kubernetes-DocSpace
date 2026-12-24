@@ -1,0 +1,45 @@
+{{- if include "docspace.meet.recording" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meet-recorder
+  namespace: {{ include "docspace.namespace" . | quote }}
+  labels:
+    app: meet-recorder
+    {{- if .Values.commonLabels }}
+    {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  # Run by the recorder with the directory of a finished recording: tells the gate, which saves it into the portal
+  recorder-finalize.sh: |-
+    #!/bin/sh
+    [ -n "$1" ] || exit 0
+    if [ -n "$MEET_TRANSCRIPTS" ]; then
+        python3 /scripts/recorder-tracks.py "$1" || echo "The participants' sound was not added to $1" >&2
+    fi
+    # A gate that is restarting is asked again for about two minutes
+    for _ in $(seq 1 24); do
+        CODE=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST http://{{ .Values.connections.meetGateHost }}:{{ .Values.meet.gate.containerPorts.internal }}/gate/v1/recordings \
+            -H 'Content-Type: application/json' --data "{\"directory\":\"$(basename "$1")\"}")
+        case "$CODE" in
+            2*) exit 0 ;;
+            4*) break ;;
+        esac
+        sleep 5
+    done
+    echo "The gate did not take the recording $1: ${CODE}" >&2
+    exit 0
+  {{- if include "docspace.meet.tracks" . }}
+  # Run by the tracks service when the sound of a meeting ended: the recorder takes the file once "done" is there
+  tracks-done.sh: |-
+    #!/bin/sh
+    [ -n "$2" ] && [ -d "$2" ] || exit 0
+    touch "$2/done"
+    chown -R 1000:1000 "$2" || true
+  recorder-tracks.py: |-
+    {{- .Files.Get "sources/scripts/recorder-tracks.py" | replace "\r\n" "\n" | nindent 4 }}
+  {{- end }}
+{{- end }}

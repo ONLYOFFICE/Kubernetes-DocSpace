@@ -569,6 +569,93 @@ Get the full name of the Meet Gate service for the meeting server
 {{- end -}}
 
 {{/*
+Return true if the meetings are recorded on the server
+*/}}
+{{- define "docspace.meet.recording" -}}
+{{- if and .Values.meet.enabled .Values.meet.recording.enabled -}}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Return true if the transcripts of videos are made
+*/}}
+{{- define "docspace.meet.transcripts" -}}
+{{- if and .Values.meet.enabled .Values.meet.transcripts.enabled -}}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Return true if each participant's own sound of a recording is kept, for the names in its transcript
+*/}}
+{{- define "docspace.meet.tracks" -}}
+{{- if and (include "docspace.meet.recording" .) (include "docspace.meet.transcripts" .) -}}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get the name of the PVC with the recordings and transcripts of Meet
+*/}}
+{{- define "docspace.meet.persistence.name" -}}
+{{- if .Values.meet.persistence.existingClaim -}}
+    {{- printf "%s" (tpl .Values.meet.persistence.existingClaim $) -}}
+{{- else -}}
+    {{- printf "meet-data" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The initContainer that makes the directories of the volume and gives them to the UID of the Meet images
+*/}}
+{{- define "docspace.meet.prepareVolume" -}}
+- name: prepare-volume
+  image: {{ include "docspace.imageRegistry" (list . .Values.meet.image.registry) }}{{ .Values.meet.image.repository }}:{{ .Values.meet.image.tag }}
+  imagePullPolicy: {{ .Values.meet.image.pullPolicy }}
+  securityContext:
+    runAsUser: 0
+  resources: {{- toYaml .Values.meet.persistence.prepareVolume.resources | nindent 4 }}
+  command: ['/bin/sh', '-c']
+  # A storage that sets the owner itself (an EFS access point) refuses chown, its files are writable without it
+  args: ['cd /data && mkdir -p recordings tracks transcripts models && chown 1000:1000 recordings tracks transcripts models || true']
+  volumeMounts:
+  - name: meet-data
+    mountPath: /data
+{{- end -}}
+
+{{/*
+The common part of the Pod spec of the Meet recorder, tracks and transcriber
+Usage: {{ include "docspace.meet.podSpec" (dict "context" $ "service" .Values.meet.recording.recorder) }}
+*/}}
+{{- define "docspace.meet.podSpec" -}}
+{{- $values := .context.Values -}}
+serviceAccountName: {{ include "docspace.serviceAccountName" .context }}
+enableServiceLinks: false
+{{- with .service.nodeAffinity }}
+affinity:
+  nodeAffinity: {{- toYaml . | nindent 4 }}
+{{- end }}
+{{- if or $values.nodeSelector .service.nodeSelector }}
+nodeSelector: {{- toYaml (default $values.nodeSelector .service.nodeSelector) | nindent 2 }}
+{{- end }}
+{{- if or $values.tolerations .service.tolerations }}
+tolerations: {{- toYaml (default $values.tolerations .service.tolerations) | nindent 0 }}
+{{- end }}
+{{- if $values.imagePullSecrets }}
+imagePullSecrets:
+- name: {{ $values.imagePullSecrets }}
+{{- end }}
+{{- if $values.connections.hostAliases }}
+hostAliases: {{- toYaml $values.connections.hostAliases | nindent 0 }}
+{{- end }}
+{{- if $values.meet.persistence.prepareVolume.enabled }}
+initContainers:
+{{ include "docspace.meet.prepareVolume" .context }}
+{{- end }}
+{{- end -}}
+
+{{/*
 Get the secret name for Meet
 */}}
 {{- define "docspace.meet.secretName" -}}
@@ -623,6 +710,9 @@ Get the prefix of the PostgreSQL roles of Meet or Chat: <prefix>_app, <prefix>_a
 {{- end -}}
 {{- if eq .context.Values.meet.rolePrefix .context.Values.chat.rolePrefix -}}
     {{- fail "meet.rolePrefix and chat.rolePrefix must be different" -}}
+{{- end -}}
+{{- if eq .context.Values.meet.database .context.Values.chat.database -}}
+    {{- fail "meet.database and chat.database must be different" -}}
 {{- end -}}
 {{- $prefix -}}
 {{- end -}}

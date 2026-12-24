@@ -20,6 +20,12 @@ spec:
   - port: {{ .Values.meet.containerPorts.signal }}
     name: signal
     targetPort: {{ .Values.meet.containerPorts.signal }}
+  {{- if include "docspace.meet.recording" . }}
+  # The recorder signs in to the signalling server
+  - port: 5222
+    name: xmpp
+    targetPort: 5222
+  {{- end }}
   selector:
     app: meet
     {{- if .Values.commonLabels }}
