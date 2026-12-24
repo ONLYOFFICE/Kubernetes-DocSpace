@@ -63,13 +63,14 @@ After that, ONLYOFFICE Apps will be available at `https://your-domain-name/`.
   ```
 - Installing cert-manager with Gateway API support enabled:
   ```bash
-  $ helm install cert-manager --version v1.20.2 jetstack/cert-manager \
+  $ helm upgrade --install cert-manager --version v1.20.2 jetstack/cert-manager \
     --namespace cert-manager \
     --create-namespace \
     --set crds.enabled=true \
     --set crds.keep=false \
     --set config.enableGatewayAPI=true
   ```
+  If cert-manager is already installed as described in [DEPENDENCIES.md](./DEPENDENCIES.md), the command upgrades the existing release and enables Gateway API support in it.
 
 Note: Install the Gateway API CRDs (see [Prerequisites](#prerequisites)) before cert-manager, or restart cert-manager afterwards — it only checks for Gateway API support on startup.
 

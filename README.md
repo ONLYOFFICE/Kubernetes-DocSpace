@@ -197,6 +197,8 @@ $ helm install [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/app
 
 `dependencies.yaml` holds the connection parameters for MySQL, RabbitMQ and Valkey from [DEPENDENCIES.md](./docs/DEPENDENCIES.md).
 
+Note: Pass `-f dependencies.yaml` to every `helm install` and `helm upgrade` command of ONLYOFFICE Apps, including the examples in this document that omit it. Without it the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) are used, and ONLYOFFICE Apps cannot connect to the dependencies. `helm upgrade` with `-f` or `--set` resets every parameter that is not passed again.
+
 The command deploys ONLYOFFICE Apps on the Kubernetes cluster in the default configuration. The [Parameters] section lists the parameters that can be configured during installation.
 
 _See [helm install](https://helm.sh/docs/helm/helm_install/) for command documentation._
@@ -214,6 +216,8 @@ The `helm uninstall` command removes all the Kubernetes components associated wi
 _See [helm uninstall](https://helm.sh/docs/helm/helm_uninstall/) for command documentation._
 
 ### 4. Upgrade ONLYOFFICE Apps
+
+Note: Pass `-f dependencies.yaml` to every `helm install` and `helm upgrade` command of ONLYOFFICE Apps, including the examples in this document that omit it. Without it the chart defaults (the `redis-master` host, the `redis` and `rabbitmq` secrets) are used, and ONLYOFFICE Apps cannot connect to the dependencies. `helm upgrade` with `-f` or `--set` resets every parameter that is not passed again.
 
 Note: If you have Elasticsearch installed, please read [this section](#2-transition-from-elasticsearch-to-opensearch).
 
@@ -233,20 +237,20 @@ $ helm upgrade [RELEASE_NAME] onlyoffice/apps \
 Or modify the `values.yaml` file and run the command:
 
   ```bash
-  $ helm upgrade [RELEASE_NAME] -f values.yaml onlyoffice/apps
+  $ helm upgrade [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/apps
   ```
 
 Running the `helm upgrade` command runs a hook that cleans up the directory with libraries and then fills with new ones. This is needed when updating the version of ONLYOFFICE Apps. The default hook execution time is 300s.
 The execution time can be changed using `--timeout [time]`, for example:
 
 ```bash
-$ helm upgrade [RELEASE_NAME] -f values.yaml onlyoffice/apps --timeout 15m
+$ helm upgrade [RELEASE_NAME] -f values.yaml -f dependencies.yaml onlyoffice/apps --timeout 15m
 ```
 
 If you want to update any parameter other than the version of the ONLYOFFICE Apps, then run the `helm upgrade` command without `hooks`, for example:
 
 ```bash
-$ helm upgrade [RELEASE_NAME] onlyoffice/apps --set jwt.enabled=false --no-hooks
+$ helm upgrade [RELEASE_NAME] -f dependencies.yaml onlyoffice/apps --set jwt.enabled=false --no-hooks
 ```
 
 _See [helm upgrade](https://helm.sh/docs/helm/helm_upgrade/) for command documentation._
@@ -863,12 +867,13 @@ After that, ONLYOFFICE Apps will be available at `https://your-domain-name/`.
   ```
 - Installing cert-manager
   ```bash
-  $ helm install cert-manager --version v1.20.2 jetstack/cert-manager \
+  $ helm upgrade --install cert-manager --version v1.20.2 jetstack/cert-manager \
     --namespace cert-manager \
     --create-namespace \
     --set crds.enabled=true \
     --set crds.keep=false
   ```
+  If cert-manager is already installed as described in [DEPENDENCIES.md](./docs/DEPENDENCIES.md), the command upgrades the existing release.
 Next, perform the installation or upgrade by setting the `ingress.enabled`, `ingress.tls.enabled` and `ingress.letsencrypt.enabled` parameters to `true`. Also set your own values in the parameters `ingress.letsencrypt.email`, `ingress.host` or `ingress.tenants`(for example, `--set "ingress.tenants={tenant1.example.com,tenant2.example.com}"`) if you want to use multiple domain names.
 
 Note: If you are changing the `ingress.path`, `ingress.host`, or `ingress.tenants` values after ONLYOFFICE Apps is already installed with `ingress.letsencrypt.enabled=true`, run the upgrade with `--server-side=true` and `--force-conflicts` to avoid field ownership conflicts:
