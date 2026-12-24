@@ -102,6 +102,9 @@ spec:
         {{- end }}
         - name: scripts
           mountPath: /scripts
+        - name: scripts
+          mountPath: /defaults/logging.properties
+          subPath: logging.properties
         - name: shm
           mountPath: /dev/shm
       volumes:
