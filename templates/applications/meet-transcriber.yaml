@@ -13,7 +13,7 @@ metadata:
   annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.meet.transcripts.transcriber.replicas }}
   selector:
     matchLabels:
       app: meet-transcriber

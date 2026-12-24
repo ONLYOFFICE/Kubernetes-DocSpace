@@ -575,7 +575,8 @@ Instead of `Application`, the parameter name should have the following values: `
 | `meet.media.gateway.enabled`                             | Enable the creation of a UDPRoute and a UDP listener of the Gateway for the media. Used if `gateway.enabled` is set to `true` | `false`              |
 | `meet.media.gateway.parentRefs`                          | An array of `parentRefs` with the UDP listener of an external Gateway. Required if `gateway.external.parentRefs` is set | `[]`                 |
 | `meet.recording.enabled`                                 | Enables the recording on the server. The recording into a file on the computer of the participant is off then    | `false`              |
-| `meet.recording.recorder.replicas`                       | Number of the recorders. One recorder records one meeting at a time                                              | `1`                  |
+| `meet.recording.recorder.replicas`                       | Number of the recorders. One recorder records one meeting at a time. It stays busy for up to a few minutes after the recording stops, so set one or two more than the recordings expected at a time | `1` |
+| `meet.recording.recorder.terminationGracePeriodSeconds`  | The time a stopping recorder gets to finish its recording before it is killed                                    | `3600`               |
 | `meet.recording.recorder.image.registry`                 | Meet recorder container image registry                                                                           | `""`                 |
 | `meet.recording.recorder.image.repository`               | Meet recorder container image repository                                                                         | `ghcr.io/jitsi/jibri` |
 | `meet.recording.recorder.image.tag`                      | Meet recorder container image tag                                                                                | `stable-11509-1`     |
@@ -606,6 +607,7 @@ Instead of `Application`, the parameter name should have the following values: `
 | `meet.transcripts.maxVideoMB`                            | The largest video, in MB                                                                                         | `4096`               |
 | `meet.transcripts.maxQueueMB`                            | The size of all waiting videos, in MB. They are kept in the volume of `meet.persistence`                         | `20480`              |
 | `meet.transcripts.maxVideoMinutes`                       | The longest video, in minutes                                                                                    | `240`                |
+| `meet.transcripts.transcriber.replicas`                  | Number of the transcribers. Increase it together with `meet.transcripts.concurrent`                              | `1`                  |
 | `meet.transcripts.transcriber.cpus`                      | Number of CPUs that the transcriber uses                                                                         | `2`                  |
 | `meet.transcripts.transcriber.podAnnotations`            | Map of annotations to add to the Meet transcriber pod                                                            | `{}`                 |
 | `meet.transcripts.transcriber.nodeAffinity`              | Node affinity rules for Meet transcriber Pod scheduling by nodes                                                 | `{}`                 |
@@ -1292,6 +1294,7 @@ spec:
 By default, a recording of a meeting is a file on the computer of the person who makes it. To record on the server and save the recording into the portal, set `meet.recording.enabled=true`. To make text of videos ("Make a transcript" in the menu of a video), set `meet.transcripts.enabled=true`. With both, the transcript of a recorded meeting says who spoke.
 
 - One recorder records one meeting at a time and takes about 2 CPUs and 2-4 GB of memory while it does, and 2 GB more for `/dev/shm`. For several recordings at a time, increase `meet.recording.recorder.replicas`.
+- `helm upgrade` restarts Meet too, which ends the meetings and their recordings, so upgrade when there are few meetings.
 - A recording is saved with the portal session of the person who started it: when they leave the meeting or next open one. After 7 days without them it is deleted.
 - The recordings, the queue of the transcripts and the speech models are in one volume, `meet.persistence`. Several Pods use it, so it must be `ReadWriteMany`.
 - The transcriber runs in a Pod of its own. The first transcript downloads the speech models (2.5 GB), set `meet.transcripts.modelsURL` if the cluster has no access to https://huggingface.co.

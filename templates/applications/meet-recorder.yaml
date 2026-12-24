@@ -20,8 +20,11 @@ spec:
       {{- if .Values.commonLabels }}
       {{- include "docspace.labels.commonLabels" . | trim | nindent 6 }}
       {{- end }}
+  # The new recorders do not wait for the old ones, which may still be recording
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
   template:
     metadata:
       labels:
@@ -35,11 +38,22 @@ spec:
       {{- end }}
     spec:
       {{- include "docspace.meet.podSpec" (dict "context" $ "service" .Values.meet.recording.recorder) | nindent 6 }}
+      terminationGracePeriodSeconds: {{ .Values.meet.recording.recorder.terminationGracePeriodSeconds }}
       containers:
       - name: meet-recorder
         image: {{ include "docspace.imageRegistry" (list . .Values.meet.recording.recorder.image.registry) }}{{ .Values.meet.recording.recorder.image.repository }}:{{ .Values.meet.recording.recorder.image.tag }}
         imagePullPolicy: {{ .Values.meet.recording.recorder.image.pullPolicy }}
         resources: {{- toYaml .Values.meet.recording.recorder.resources | nindent 10 }}
+        # An idle recorder exits at once, a busy one after its recording is finished and given to Meet Gate
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - /bin/sh
+              - -c
+              - |
+                curl -sX POST http://127.0.0.1:3333/jibri/api/internal/v1.0/gracefulShutdown
+                while curl -s -o /dev/null http://127.0.0.1:2222/jibri/api/v1.0/health; do sleep 5; done
         {{- $origin := printf "http://%s:%d" .Values.connections.meetHost (int .Values.meet.containerPorts.app) }}
         env:
         - name: TZ
@@ -48,11 +62,6 @@ spec:
           value: ":0"
         - name: ENABLE_RECORDING
           value: "1"
-        # Each recorder needs a name of its own
-        - name: JIBRI_INSTANCE_ID
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.name
         - name: XMPP_SERVER
           value: {{ .Values.connections.meetHost | quote }}
         - name: JIBRI_XMPP_PASSWORD

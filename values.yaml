@@ -5894,7 +5894,10 @@ meet:
     # The recorder opens the meeting in its own browser and writes an .mp4
     recorder:
       # meet.recording.recorder.replicas Number of the recorders. One recorder records one meeting at a time
+      # It stays busy for up to a few minutes after the recording stops, so set one or two more than the recordings expected at a time
       replicas: 1
+      # meet.recording.recorder.terminationGracePeriodSeconds The time a stopping recorder gets to finish its recording before it is killed
+      terminationGracePeriodSeconds: 3600
       image:
         # meet.recording.recorder.image.registry Meet recorder container image registry
         registry: ""
@@ -5980,6 +5983,8 @@ meet:
     maxVideoMinutes: 240
     # The transcriber uses the image of Meet. It runs in a Pod of its own, so that it does not take memory from the meetings
     transcriber:
+      # meet.transcripts.transcriber.replicas Number of the transcribers. Increase it together with `meet.transcripts.concurrent`
+      replicas: 1
       # meet.transcripts.transcriber.cpus Number of CPUs that the transcriber uses
       cpus: 2
       # meet.transcripts.transcriber.podAnnotations Map of annotations to add to the Meet transcriber pod
