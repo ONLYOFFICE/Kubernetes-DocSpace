@@ -453,7 +453,7 @@ spec:
 > In the `docs-valkey-cluster` secret, specify your own password for the `valkey-password` key.
 
 > **Note:**\
-> ONLYOFFICE Apps supports Valkey with one shard only, keep `spec.shards: 1`. With several shards the `socket` service fails with `MOVED` errors and users cannot log in. A replica (`spec.replicas: 1`) can be added: ONLYOFFICE Apps works with it. The replica keeps a copy of the data, but with one shard it is not promoted automatically when the primary fails: Valkey Cluster needs a majority of primaries to vote for a failover. Until Kubernetes restarts the primary, Valkey is unavailable.
+> ONLYOFFICE Apps supports Valkey with one shard only, keep `spec.shards: 1`. With several shards users cannot log in: the distributed lock of ONLYOFFICE Apps runs Lua scripts that access keys in different hash slots, and Valkey rejects them with `Script attempted to access a non local key in a cluster node script`. A replica (`spec.replicas: 1`) can be added: ONLYOFFICE Apps works with it. The replica keeps a copy of the data, but with one shard it is not promoted automatically when the primary fails: Valkey Cluster needs a majority of primaries to vote for a failover. Until Kubernetes restarts the primary, Valkey is unavailable.
 
 > **Note:**\
 > `appendonly: "yes"` keeps the data when the Valkey pod restarts. Without it Valkey starts from its last RDB snapshot, and the OAuth scopes cached by ONLYOFFICE Apps are lost until the `identity-api` and `identity-authorization` pods are restarted.
