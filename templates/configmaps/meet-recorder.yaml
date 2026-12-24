@@ -37,8 +37,8 @@ data:
   tracks-done.sh: |-
     #!/bin/sh
     [ -n "$2" ] && [ -d "$2" ] || exit 0
-    touch "$2/done"
     chown -R 1000:1000 "$2" || true
+    touch "$2/done"
   recorder-tracks.py: |-
     {{- .Files.Get "sources/scripts/recorder-tracks.py" | replace "\r\n" "\n" | nindent 4 }}
   {{- end }}
