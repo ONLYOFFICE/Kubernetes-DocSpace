@@ -221,8 +221,6 @@ connections:
   notifyHost: notify
   # connections.studioNotifyHost The name of the ONLYOFFICE Apps Studio Notify service
   studioNotifyHost: studio-notify
-  # connections.socketHost The name of the ONLYOFFICE Apps Socket service
-  socketHost: socket
   # connections.peopleServerHost The name of the ONLYOFFICE Apps People Server service
   peopleServerHost: people-server
   # connections.filesHost The name of the ONLYOFFICE Apps Files service
@@ -1202,6 +1200,7 @@ router:
       # router.extraConf.confd.fileName The names of the configuration files containing custom configuration files
       # Must be the same as the `key` names in `router.extraConf.confd.configMap`
       # May contain multiple values
+      # `socket-io.conf` is reserved by the chart
       fileName:
         - example.conf
   # Router service parameters
@@ -3111,34 +3110,10 @@ login:
 identity:
   # identity.enabled Enables Identity installation
   enabled: true
-  serviceAccount:
-    # identity.serviceAccount.create Enable Identity ServiceAccount creation
-    # The `Role` and the `RoleBinding` required to build a cluster from identity replicas will be applied
-    # If disabled, the common `serviceAccount` will be used
-    create: false
-    # identity.serviceAccount.name Name of the Identity ServiceAccount to be used
-    # If not set and `identity.serviceAccount.create` is `true` the name will be `identity-sa`
-    # If not set and `identity.serviceAccount.create` is `false` the common `serviceAccount` will be used
-    name: ""
   env:
-    # identity.env.springProfilesActive is the environment variable to override/pick Spring profile. Default is `dev`
-    springProfilesActive: "prod,server"
-    # identity.env.multicast.enabled Defines whether multicast discovery will be used
-    multicast:
-      enabled: "false"
-    # identity.env.kubernetes.enabled Defines whether k8s service discovery will be used
-    kubernetes:
-      enabled: "true"
     # identity.env.region defines the deployment region
-    # Use "local" for local deployment or specify a region (e.g., "eu", "us") for regional queues
+    # Use "local" for local deployment or specify a region (e.g., "eu", "us"): 1 to 16 letters and digits. The codes and refresh tokens carry it as a prefix
     region: "local"
-    # identity.env.grpcClientRegistrationAddress defines the gRPC client registration addresses  
-    # These addresses are used to connect to the corresponding services  
-    grpcClientAddress:
-      # identity.env.grpcClientAddress.authorization specifies the gRPC address for the Identity Authorization service 
-      authorization: "static://identity-authorization:9999"
-      # identity.env.grpcClientAddress.registration specifies the gRPC address for the Identity API service  
-      registration: "static://identity-api:8888"
   # identity.brokerUriExistingSecret The name of the existing secret that contains the connection URI to the broker
   # If set to, it takes priority over those specified in `connections`
   # Must contain the `broker_uri` key
@@ -3149,7 +3124,8 @@ identity:
     ## SPRING_APPLICATION_ENCRYPTION_SECRET
     ## If not specified, a new secret will be automatically generated.
     existingSecret: ""
-    # identity.secret.springEncryptionValue The secret key used for encrypting sensitive data such as client_secret, access_token, and refresh_token
+    # identity.secret.springEncryptionValue The key the Java version of Identity encrypted the client secrets with
+    # Identity uses it to move the OAuth2 applications created before chart version 4.1.0, so keep the value on upgrade
     springEncryptionValue: ""
     # identity.secret.generate If true, a new secret will be automatically generated
     # If you experience OAuth2 access issues, set this to "false"
@@ -3286,8 +3262,6 @@ identity:
     containerPorts:
       # identity.authorization.containerPorts.authorization Identity authorization container port
       authorization: 8080
-      # identity.authorization.containerPorts.grpc Identity authorization grpc port
-      grpc: 9999
     # Probe used for the Identity container: startup, readiness and liveness probes
     # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
     # The parameters below for startup probes are used only when `identity.authorization.startupProbe.enabled=true`
@@ -3492,8 +3466,6 @@ identity:
     containerPorts:
       # identity.api.containerPorts.api Identity Api container port
       api: 9090
-      # identity.api.containerPorts.grpc Identity Api grpc port
-      grpc: 8888
     # Probe used for the Identity Api container: startup, readiness and liveness probes
     # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
     # The parameters below for startup probes are used only when `identity.api.startupProbe.enabled=true`
@@ -3768,213 +3740,6 @@ notify:
   ## notify.extraVolumeMounts An array with extra volume mounts for the Notify container
   extraVolumeMounts: []
   # notify.mysqlUser Database user who will be used by the Notify service to connect to the database
-  # If not set, `connections.mysqlUser` will be used
-  # If set to, it takes priority over the `connections.mysqlUser`
-  mysqlUser: ""
-
-# ONLYOFFICE Apps Socket application parameters
-# This block defines the parameters common to all the Pods of this application
-#
-socket:
-  # socket.enabled Enables Socket installation
-  enabled: true
-  # socket.kind The controller used for deploy
-  # Possible values are `Deployment` (default) or `StatefulSet`
-  kind: Deployment
-  # socket.annotations Defines annotations that will be additionally added to Socket deploy
-  # If set to, it takes priority over the `commonAnnotations`
-  # You can also use `tpl` as the value for the key
-  annotations: {}
-  # socket.replicaCount Number of Socket replicas to deploy
-  # If the `socket.autoscaling.enabled` parameter is enabled, it is ignored
-  # If set to, it takes priority over the `replicas`
-  replicaCount: ""
-  # Update strategy used to replace old Pods by new ones
-  updateStrategy:
-    # socket.updateStrategy.type Socket update strategy type
-    # Allowed values: `RollingUpdate` or `OnDelete` if `socket.kind` is set to `StatefulSet` and `RollingUpdate` or `Recreate` if `socket.kind` is set to `Deployment`
-    type: RollingUpdate
-    # socket.updateStrategy.rollingUpdate Used only when `socket.updateStrategy.type=RollingUpdate`
-    rollingUpdate:
-      # socket.updateStrategy.rollingUpdate.maxUnavailable Maximum number of Socket Pods unavailable during the update process
-      maxUnavailable: 25%
-      # socket.updateStrategy.rollingUpdate.maxSurge Maximum number of Socket Pods created over the desired number of Pods
-      maxSurge: 25%
-  # socket.podManagementPolicy The Socket Pods scaling operations policy
-  # Used if `socket.kind` is set to `StatefulSet`
-  # ref: https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#pod-management-policies
-  podManagementPolicy: OrderedReady
-  # socket.podAnnotations Map of annotations to add to the Socket pods
-  podAnnotations: {}
-  # Configure a Security Context for the Socket Pods
-  # If set to, it takes priority over the `podSecurityContext`
-  podSecurityContext:
-    # socket.podSecurityContext.enabled Enable security context for the Socket pods
-    enabled: false
-  # socket.customPodAntiAffinity Prohibiting the scheduling of Socket Pods relative to other Pods containing the specified labels on the same node
-  customPodAntiAffinity: {}
-  # Pod affinity rules for Socket Pod scheduling by nodes relative to other Pods
-  # Pod affinity allow you to constrain which nodes Socket Pods can be scheduled on based on the labels of Pods already running on that node
-  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
-  # Example:
-  # podAffinity:
-  #   preferredDuringSchedulingIgnoredDuringExecution:
-  #   - weight: 100
-  #     podAffinityTerm:
-  #       labelSelector:
-  #         matchExpressions:
-  #         - key: app
-  #           operator: NotIn
-  #           values:
-  #           - database
-  #       topologyKey: kubernetes.io/hostname
-  podAffinity: {}
-  # Node affinity rules for Socket Pod scheduling by nodes
-  # Node affinity allow you to constrain which nodes Socket Pods can be scheduled on based on node labels
-  # ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
-  # Example:
-  # nodeAffinity:
-  #   preferredDuringSchedulingIgnoredDuringExecution:
-  #   - weight: 100
-  #     preference:
-  #       matchExpressions:
-  #       - key: kubernetes.io/name
-  #         operator: In
-  #         values:
-  #         - name1
-  #         - name2
-  nodeAffinity: {}
-  # socket.nodeSelector Node labels for Socket pods assignment
-  # If set to, it takes priority over the `nodeSelector`
-  nodeSelector: {}
-  # socket.tolerations Tolerations for Socket pods assignment
-  # If set to, it takes priority over the `tolerations`
-  tolerations: []
-  ## Horizontal Pod Autoscaling parameters
-  ## Horizontal Pod Autoscaling is used for autoscaling of the Socket deployment
-  ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
-  ## The parameters below for autoscaling are used only when `socket.autoscaling.enabled=true`
-  autoscaling:
-    ## socket.autoscaling.enabled Enable Socket deployment autoscaling
-    enabled: false
-    ## socket.autoscaling.annotations Defines annotations that will be additionally added to Socket deployment HPA
-    ## If set to, it takes priority over the `commonAnnotations`
-    ## You can also use `tpl` as the value for the key
-    annotations: {}
-    ## socket.autoscaling.minReplicas Socket deployment autoscaling minimum number of replicas
-    minReplicas: 2
-    ## socket.autoscaling.maxReplicas Socket deployment autoscaling maximum number of replicas
-    maxReplicas: 16
-    targetCPU:
-      ## socket.autoscaling.targetCPU.enabled Enable autoscaling of Socket deployment by CPU usage percentage
-      enabled: true
-      ## socket.autoscaling.targetCPU.utilizationPercentage Socket deployment autoscaling target CPU percentage
-      utilizationPercentage: 70
-    targetMemory:
-      ## socket.autoscaling.targetMemory.enabled Enable autoscaling of Socket deployment by memory usage percentage
-      enabled: false
-      ## socket.autoscaling.targetMemory.utilizationPercentage Socket deployment autoscaling target memory percentage
-      utilizationPercentage: 70
-    ## socket.autoscaling.customMetricsType Custom, additional or external autoscaling metrics for the Socket deployment
-    ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#autoscaling-on-multiple-metrics-and-custom-metrics
-    customMetricsType: []
-    ## socket.autoscaling.behavior Configuring Socket deployment scaling behavior policies for the `scaleDown` and `scaleUp` fields
-    ## If not set the default values are used:
-    ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#default-behavior
-    behavior: {}
-  # Socket container image parameters
-  image:
-    # socket.image.registry Socket container image registry
-    registry: ""
-    # socket.image.repository Socket container image repository
-    repository: onlyoffice/apps-socket
-    # socket.image.tag Socket container image tag
-    # If set to, it takes priority over the `images.tag`
-    tag: ""
-    # socket.image.pullPolicy Socket container image pull policy
-    pullPolicy: IfNotPresent
-  # Configure a Security Context for containers in Socket Pods
-  # If set to, it takes priority over the `containerSecurityContext`
-  containerSecurityContext:
-    # socket.containerSecurityContext.enabled Enable security context for containers in Socket pods
-    enabled: false
-  # socket.lifecycleHooks Defines the Socket container lifecycle hooks
-  # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
-  # It is used to trigger events to run at certain points in a container's lifecycle
-  # There are two hooks that are exposed: `PostStart` and `PreStop`
-  lifecycleHooks: {}
-  containerPorts:
-    # socket.containerPorts.app Socket container port
-    app: 5050
-    # socket.containerPorts.socket Socket additional container port
-    socket: 9899
-  # Probe used for the Socket container: startup, readiness and liveness probes
-  # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-  # The parameters below for startup probes are used only when `socket.startupProbe.enabled=true`
-  startupProbe:
-    # socket.startupProbe.enabled Enable startupProbe for Socket container
-    enabled: true
-    httpGet:
-      # socket.startupProbe.httpGet.path Checking the path for startupProbe
-      path: /health
-      # socket.startupProbe.httpGet.port Checking the port for startupProbe
-      port: 5050
-    # socket.startupProbe.failureThreshold Failure threshold for startupProbe
-    failureThreshold: 30
-    # socket.startupProbe.periodSeconds Period seconds for startupProbe
-    periodSeconds: 10
-  # The parameters below for readiness probes are used only when `socket.readinessProbe.enabled=true`
-  readinessProbe:
-    # socket.readinessProbe.enabled Enable readinessProbe for Socket container
-    enabled: true
-    # socket.readinessProbe.failureThreshold Failure threshold for readinessProbe
-    failureThreshold: 2
-    httpGet:
-      # socket.readinessProbe.httpGet.path Checking the path for readinessProbe
-      path: /health
-      # socket.readinessProbe.httpGet.port Checking the port for readinessProbe
-      port: 5050
-    # socket.readinessProbe.periodSeconds Period seconds for readinessProbe
-    periodSeconds: 10
-    # socket.readinessProbe.successThreshold Success threshold for readinessProbe
-    successThreshold: 1
-    # socket.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
-    timeoutSeconds: 5
-  # The parameters below for liveness probes are used only when `socket.livenessProbe.enabled=true`
-  livenessProbe:
-    # socket.livenessProbe.enabled Enable livenessProbe for Socket container
-    enabled: true
-    # socket.livenessProbe.failureThreshold Failure threshold for livenessProbe
-    failureThreshold: 3
-    httpGet:
-      # socket.livenessProbe.httpGet.path Checking the path for livenessProbe
-      path: /health
-      # socket.livenessProbe.httpGet.port Checking the port for livenessProbe
-      port: 5050
-    # socket.livenessProbe.periodSeconds Period seconds for livenessProbe
-    periodSeconds: 10
-    # socket.livenessProbe.successThreshold Success threshold for livenessProbe
-    successThreshold: 1
-    # socket.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
-    timeoutSeconds: 5
-  # Socket container resource requests and limits
-  # ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
-  # socket.resources.requests The requested resources for the Socket container
-  # socket.resources.limits The resources limits for the Socket container
-  resources:
-    requests:
-      memory: "256Mi"
-      cpu: "100m"
-    limits:
-      memory: "2Gi"
-      cpu: "2000m"
-  ## socket.extraEnvVars An array with extra env variables for the Socket container
-  extraEnvVars: []
-  ## socket.extraVolumes An array with extra volumes for the Socket container
-  extraVolumes: []
-  ## socket.extraVolumeMounts An array with extra volume mounts for the Socket container
-  extraVolumeMounts: []
-  # socket.mysqlUser Database user who will be used by the Socket service to connect to the database
   # If not set, `connections.mysqlUser` will be used
   # If set to, it takes priority over the `connections.mysqlUser`
   mysqlUser: ""
@@ -4316,7 +4081,15 @@ studio:
   # ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
   # It is used to trigger events to run at certain points in a container's lifecycle
   # There are two hooks that are exposed: `PostStart` and `PreStop`
-  lifecycleHooks: {}
+  # The default `preStop` keeps a stopping Studio pod serving `/socket.io` for 15 seconds after it leaves the Service,
+  # until every Router replica stops sending it the requests of its sessions
+  lifecycleHooks:
+    preStop:
+      exec:
+        command: ["sleep", "15"]
+  # studio.terminationGracePeriodSeconds The time a stopping Studio pod gets before it is killed, the `preStop` hook included
+  # The default leaves Studio the 30 seconds of a pod without the hook after the 15 seconds of `studio.lifecycleHooks`
+  terminationGracePeriodSeconds: 45
   # studio.containerPorts.app Studio container port
   containerPorts:
     app: 5050

@@ -24,7 +24,6 @@ data:
   CLEAR_EVENTS_HOST: {{ .Values.connections.clearEventsHost }}:{{ .Values.clearEvents.containerPorts.app }}
   BACKUP_WORKER_HOST: {{ .Values.connections.backupWorkerHost }}:{{ .Values.backupWorker.containerPorts.app }}
   SSOAUTH_HOST: {{ .Values.connections.ssoauthHost }}:{{ .Values.ssoauth.containerPorts.app }}
-  SOCKET_HOST: {{ .Values.connections.socketHost }}:{{ .Values.socket.containerPorts.app }}
   TELEGRAM_HOST: {{ .Values.connections.telegramHost }}:{{ .Values.telegram.containerPorts.app }}
   AI_HOST: {{ .Values.connections.aiHost }}:{{ .Values.ai.containerPorts.app }}
   AI_WORKER_HOST: {{ .Values.connections.aiWorkerHost }}:{{ .Values.aiWorker.containerPorts.app }}

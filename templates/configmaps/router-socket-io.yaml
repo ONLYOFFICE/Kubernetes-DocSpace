@@ -1,8 +1,7 @@
-{{- if and .Values.identity.enabled .Values.identity.serviceAccount.create }}
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+apiVersion: v1
+kind: ConfigMap
 metadata:
-  name: identity-role
+  name: router-socket-io
   namespace: {{ include "docspace.namespace" . | quote }}
   {{- if .Values.commonLabels }}
   labels:
@@ -11,11 +10,9 @@ metadata:
   {{- if .Values.commonAnnotations }}
   annotations: {{- include "docspace.annotations" ( dict "keyName" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
-rules:
-- apiGroups: [""]
-  resources: ["endpoints", "pods"]
-  verbs: ["get", "watch", "list"]
-- apiGroups: ["discovery.k8s.io"]
-  resources: ["endpointslices"]
-  verbs: ["get", "list"]
-{{- end }}
+data:
+  socket-io.conf: |-
+    upstream socket_io_any {
+        server {{ .Values.connections.studioHost }}:{{ .Values.studio.containerPorts.app }};
+    }
+{{ (tpl (.Files.Glob "sources/scripts/socket-io-peer.lua").AsConfig . ) | indent 2 }}

@@ -8,6 +8,17 @@
 
 ### Changes
 
+* Removed the Socket application: the Studio application serves `/socket.io` now, and the Router sends it there. The `socket.*` and `connections.socketHost` parameters are removed; an upgrade deletes the `socket` Deployment, Service and HorizontalPodAutoscaler
+* This version of the chart needs images whose Studio serves `/socket.io`. With the `4.0.0` images there are no live updates: their Studio does not have it. Update `images.tag` together with the chart
+* Added the headless `studio-headless` Service. Studio marks the session IDs of `/socket.io` with its pod IP (`SOCKET_NODE_ADDRESS`), and the Router sends the long polling requests of a session to the pod with that mark, so that these connections work with several Studio replicas behind any load balancer, Ingress Controller or Gateway. When Studio pods come or go, the clients of a changed pod open a new session
+* A stopping Studio pod waits 15 seconds in a `preStop` hook (`studio.lifecycleHooks`) before it closes its `/socket.io` sessions, so that the Router replicas stop sending it their requests first, and `studio.terminationGracePeriodSeconds` (45 by default) keeps the 30 seconds it had to shut down after it
+* The Identity applications run the .NET service instead of the Java ones. This version of the chart needs images with the .NET Identity: update `images.tag` together with the chart
+* Identity moves the OAuth2 applications of the Java version when it starts and needs the same `SPRING_APPLICATION_ENCRYPTION_SECRET`: keep the `identity.secret.*` values on upgrade
+* Removed the parameters that only the Java Identity used: `identity.env.springProfilesActive`, `identity.env.multicast.enabled`, `identity.env.kubernetes.enabled`, `identity.env.grpcClientAddress.*`, `identity.authorization.containerPorts.grpc` and `identity.api.containerPorts.grpc`. The `identity-cache` Service, the `identity-role` Role and the `identity-rolebinding` RoleBinding of the Hazelcast cluster are removed too
+* Removed the `identity.serviceAccount.*` parameters and the `identity-sa` ServiceAccount, which gave the Java Identity access to the Kubernetes API for the Hazelcast cluster. The Identity applications use the common `serviceAccount` now, as the other applications do
+* `identity.env.region` must be 1 to 16 letters and digits, or empty for `local`: with any other value, such as `eu-west-1`, the chart fails to render, because Identity would use `local` instead of it
+* The `extraConf` files are now mounted to the Identity applications
+* Updated the ONLYOFFICE Docs subchart to 7.1.0
 * The dependencies are no longer deployed from the bitnami Helm charts. [DEPENDENCIES.md](docs/DEPENDENCIES.md) now deploys MySQL 8.4 as a StatefulSet from the official image, RabbitMQ with the RabbitMQ Cluster Operator and Valkey with the Valkey Operator, and lists the ONLYOFFICE Apps parameters for them in one `dependencies.yaml` file. The chart defaults for the connections are unchanged, so existing installations are not affected
 * Removed `sources/mysql_values.yaml` and the `scc-helm-components` SCC (`sources/scc/helm-components.yaml`): the new dependencies run under the default `restricted-v2` SCC on OpenShift. See [Dependencies on OpenShift](docs/OPENSHIFT.md#dependencies-on-openshift)
 

@@ -1,4 +1,7 @@
 {{- if .Values.router.enabled }}
+{{- if and .Values.router.extraConf.confd.configMap (has "socket-io.conf" .Values.router.extraConf.confd.fileName) }}
+{{- fail "router.extraConf.confd.fileName: socket-io.conf is reserved by the chart for the Socket.IO upstream of the Router, give the file another name" }}
+{{- end }}
 apiVersion: apps/v1
 kind: {{ .Values.router.kind }}
 metadata:
@@ -158,6 +161,12 @@ spec:
         - name: init-scripts
           mountPath: /docker-entrypoint.d/50-change-router-conf.sh
           subPath: 50-change-router-conf.sh
+        - name: socket-io
+          mountPath: /etc/nginx/conf.d/socket-io.conf
+          subPath: socket-io.conf
+        - name: socket-io
+          mountPath: /etc/nginx/lua/socket-io-peer.lua
+          subPath: socket-io-peer.lua
         {{- if .Values.router.extraConf.customInitScripts.configMap }}
         {{- range .Values.router.extraConf.customInitScripts.fileName }}
         - name: custom-init-scripts
@@ -189,6 +198,9 @@ spec:
         configMap:
           name: router-init-scripts
           defaultMode: 0755
+      - name: socket-io
+        configMap:
+          name: router-socket-io
       {{- if .Values.router.extraConf.customInitScripts.configMap }}
       - name: custom-init-scripts
         configMap:
