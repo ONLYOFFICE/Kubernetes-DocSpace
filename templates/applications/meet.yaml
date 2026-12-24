@@ -1,4 +1,7 @@
 {{- if .Values.meet.enabled }}
+{{- if or (ne (int .Values.meet.containerPorts.app) 8000) (ne (int .Values.meet.containerPorts.signal) 5280) (ne (int .Values.meet.gate.containerPorts.app) 8100) (ne (int .Values.meet.gate.containerPorts.internal) 8101) }}
+{{- fail "The ports of Meet and Meet Gate are fixed in the image: meet.containerPorts and meet.gate.containerPorts must not be changed" }}
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

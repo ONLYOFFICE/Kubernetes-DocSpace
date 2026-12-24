@@ -618,7 +618,7 @@ The initContainer that makes the directories of the volume and gives them to the
   resources: {{- toYaml .Values.meet.persistence.prepareVolume.resources | nindent 4 }}
   command: ['/bin/sh', '-c']
   # A storage that sets the owner itself (an EFS access point) refuses chown, its files are writable without it
-  args: ['cd /data && mkdir -p recordings tracks transcripts models && chown 1000:1000 recordings tracks transcripts models || true']
+  args: ['cd /data && mkdir -p recordings tracks transcripts models && { chown 1000:1000 recordings tracks transcripts models || true; }']
   volumeMounts:
   - name: meet-data
     mountPath: /data
