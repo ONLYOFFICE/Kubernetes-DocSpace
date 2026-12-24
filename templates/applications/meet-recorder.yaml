@@ -55,6 +55,7 @@ spec:
                 curl -sX POST http://127.0.0.1:3333/jibri/api/internal/v1.0/gracefulShutdown
                 while curl -s -o /dev/null http://127.0.0.1:2222/jibri/api/v1.0/health; do sleep 5; done
         {{- $origin := printf "http://%s:%d" .Values.connections.meetHost (int .Values.meet.containerPorts.app) }}
+        # JIBRI_INSTANCE_ID is not set: the image makes a new unique name at every start of the container
         env:
         - name: TZ
           value: UTC

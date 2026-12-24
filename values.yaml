@@ -6094,7 +6094,7 @@ meet:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-meet
     # meet.image.tag Meet container image tag
-    tag: 86faed6c98
+    tag: f29d05ce18
     # meet.image.pullPolicy Meet container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Meet Pod
@@ -6119,9 +6119,9 @@ meet:
     capabilities:
       drop: ["ALL"]
   containerPorts:
-    # meet.containerPorts.app Meet web server container port. The port is fixed in the image, the parameter does not change it
+    # meet.containerPorts.app Meet web server container port. The port is fixed in the image and must not be changed
     app: 8000
-    # meet.containerPorts.signal Meet signalling server container port. The port is fixed in the image, the parameter does not change it
+    # meet.containerPorts.signal Meet signalling server container port. The port is fixed in the image and must not be changed
     signal: 5280
   # Probe used for the Meet container: startup, readiness and liveness probes
   # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
@@ -6280,9 +6280,9 @@ meet:
       capabilities:
         drop: ["ALL"]
     containerPorts:
-      # meet.gate.containerPorts.app Meet Gate container port. The port is fixed in the image, the parameter does not change it
+      # meet.gate.containerPorts.app Meet Gate container port. The port is fixed in the image and must not be changed
       app: 8100
-      # meet.gate.containerPorts.internal Meet Gate container port for the requests of the meeting server. The port is fixed in the image, the parameter does not change it
+      # meet.gate.containerPorts.internal Meet Gate container port for the requests of the meeting server. The port is fixed in the image and must not be changed
       internal: 8101
     # Probe used for the Meet Gate container: startup, readiness and liveness probes
     # ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
@@ -6419,7 +6419,7 @@ chat:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-chat
     # chat.image.tag Chat container image tag
-    tag: db7b368680
+    tag: 81558bb093
     # chat.image.pullPolicy Chat container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Chat Pod
