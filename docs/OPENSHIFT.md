@@ -27,12 +27,12 @@ oc adm policy add-scc-to-user scc-docspace-components -z default -z wopi-sa
 > `add-scc-to-user -z` grants the SCC inside the current project, so run it after switching to the namespace you install into (`oc project <NAMESPACE>`).
 
 ## Dependencies on OpenShift
-MySQL, RabbitMQ and Valkey deployed as described in [DEPENDENCIES.md](./DEPENDENCIES.md) run under the default `restricted-v2` SCC with the UID that OpenShift assigns from the project range, so no custom SCC is needed for them. The same applies to cert-manager and to the RabbitMQ and Valkey operators.
+MySQL, RabbitMQ and Valkey deployed as described in [DEPENDENCIES.md](./DEPENDENCIES.md) do not need a custom SCC: they run under the default `restricted-v2` SCC with the UID that OpenShift assigns from the project range. cert-manager and the RabbitMQ and Valkey operators run under `restricted-v2` as well.
 
 Deploy the dependencies into the project you install ONLYOFFICE Apps into, and take into account:
 
 - RabbitMQ: the Cluster Operator sets `runAsUser: 999` and `fsGroup: 0` on the RabbitMQ pods, which `restricted-v2` rejects. Clear them in the `RabbitmqCluster` manifest, see the note in [Deploy RabbitMQ](./DEPENDENCIES.md#deploy-rabbitmq).
-- MySQL and Valkey run under the `default` service account of the project. If `scc-docspace-components` is granted to it, OpenShift may admit these pods under that SCC instead of `restricted-v2`. They run with any UID, so both SCCs work.
+- MySQL and Valkey run under the `default` service account of the project. When `scc-docspace-components` is granted to it, as in the [example](#example-install-command), OpenShift admits these pods under that SCC instead of `restricted-v2`, and they run as UID `101`. They run with any UID, so both SCCs work. If the SCC is granted after the dependencies are deployed, the pods change their UID on the next restart and keep access to their data only if the storage supports `fsGroup`, so grant the SCC before deploying them.
 - Services of the dependencies are in your project, so set their FQDN for the project: `connections.redisHost=valkey-valkey.<NAMESPACE>.svc.cluster.local`.
 
 ## Set the SCC annotation in the chart
@@ -43,9 +43,18 @@ To apply the required SCC to all ONLYOFFICE Apps pods:
 --set podAnnotations."openshift\.io/required-scc"="scc-docspace-components"
 ```
 
-For the bundled ONLYOFFICE Docs subchart:
+For the bundled ONLYOFFICE Docs subchart, set it for the pods of each component and job. `docs.commonAnnotations` is applied to the Deployments and Jobs, not to their pods, so it does not select the SCC:
 ```bash
---set docs.commonAnnotations."openshift\.io/required-scc"="scc-docspace-components"
+--set docs.docservice.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.converter.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.install.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.upgrade.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.delete.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.rollback.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.clearCache.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.customResources.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.wopiKeysGeneration.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+--set docs.wopiKeysDeletion.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components"
 ```
 
 OpenSearch does not use the global `podAnnotations`, so set the annotation for it separately:
@@ -241,7 +250,16 @@ helm install apps onlyoffice/apps -n <NAMESPACE> \
   --set openshift.route.enabled=true \
   --set openshift.route.host=<HOSTNAME> \
   --set podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
-  --set docs.commonAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.docservice.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.converter.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.install.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.upgrade.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.delete.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.rollback.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.clearCache.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.customResources.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.wopiKeysGeneration.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
+  --set docs.wopiKeysDeletion.job.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
   --set opensearch.podAnnotations."openshift\.io/required-scc"="scc-docspace-components" \
   --set upgrade.job.initContainers.rootless.enabled=false \
   --set podSecurityContext.enabled=true \
