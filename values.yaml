@@ -6094,7 +6094,7 @@ meet:
     # The `images.repoPrefix` and `images.tag` do not apply to it
     repository: onlyoffice/4testing-meet
     # meet.image.tag Meet container image tag
-    tag: 85cbaed631
+    tag: 376b9629bf
     # meet.image.pullPolicy Meet container image pull policy
     pullPolicy: IfNotPresent
   # Configure a Security Context for the container in Meet Pod
